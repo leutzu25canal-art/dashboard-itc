@@ -12,7 +12,7 @@
   <link rel="icon" href="logo-mark.png" />
   <link rel="apple-touch-icon" href="icon-192.png" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
-  <link rel="stylesheet" href="style.css?v=0.4.0" />
+  <link rel="stylesheet" href="style.css?v=0.5.0" />
 </head>
 <body>
   <div class="lock" id="lock" hidden>
@@ -36,6 +36,7 @@
         <button class="nav-item" data-view="generator"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1"/><circle cx="12" cy="12" r="3"/></svg><span class="lbl">Generator</span></button>
         <button class="nav-item" data-view="articles"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/></svg><span class="lbl">Postări</span></button>
         <button class="nav-item" data-view="calendar"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg><span class="lbl">Calendar</span></button>
+        <button class="nav-item" data-view="phone"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h3l2 5-2.5 1.5a11 11 0 0 0 6 6L15 14l5 2v3a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2"/></svg><span class="lbl">Telefon</span><span class="ph-dot" id="nav-phone-dot" title="Deconectat"></span></button>
         <button class="nav-item" data-view="settings"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg><span class="lbl">Setări</span></button>
       </nav>
       <div class="side-foot">
@@ -239,6 +240,8 @@
             <option value="all">Cu și fără imagine</option>
             <option value="missing">Fără imagine</option>
           </select>
+          <span class="spacer"></span>
+          <button class="btn" id="btn-stats">Actualizează statisticile</button>
         </div>
         <div class="table-wrap">
           <table class="table">
@@ -249,6 +252,7 @@
                 <th>Status</th>
                 <th>Canale</th>
                 <th>Data</th>
+                <th>Rezultate</th>
                 <th class="right">Acțiuni</th>
               </tr>
             </thead>
@@ -274,12 +278,73 @@
         <div class="calendar" id="calendar"></div>
       </section>
 
+      <!-- ================= Telefon ================= -->
+      <section class="view" id="view-phone">
+        <header class="view-header row">
+          <div>
+            <h1>Telefon</h1>
+            <p class="muted">Apeluri prin centrala FreePBX, direct din dashboard.</p>
+          </div>
+          <div class="ph-status" id="ph-status"></div>
+        </header>
+        <div class="phone-layout">
+          <div class="panel dialer">
+            <input type="tel" id="ph-number" class="ph-number" placeholder="Număr sau interior" autocomplete="off" />
+            <div class="keypad" id="ph-keypad"></div>
+            <div class="dial-actions">
+              <button class="btn btn-call" id="ph-call" aria-label="Sună">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h3l2 5-2.5 1.5a11 11 0 0 0 6 6L15 14l5 2v3a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2"/></svg> Sună
+              </button>
+              <button class="btn icon-btn" id="ph-back" aria-label="Șterge ultima cifră">⌫</button>
+            </div>
+            <p class="muted small ph-hint" id="ph-hint"></p>
+          </div>
+          <div class="panel">
+            <div class="panel-head row"><h2>Istoric apeluri</h2><button class="btn btn-sm" id="ph-clear">Șterge istoricul</button></div>
+            <ul class="list calls" id="ph-history"></ul>
+          </div>
+        </div>
+      </section>
+
       <!-- ================= Setări ================= -->
       <section class="view" id="view-settings">
         <header class="view-header">
           <h1>Setări</h1>
           <p class="muted">Conectarea la Facebook și Instagram, datele firmei, imaginea de brand și siguranța.</p>
         </header>
+
+        <div class="panel" id="phone-panel">
+          <div class="panel-head row"><h2>Telefon (FreePBX)</h2><span class="badge badge-draft" id="ph-badge">Deconectat</span></div>
+          <form class="form" id="ph-form" autocomplete="off">
+            <p class="muted small">Dashboard-ul se înregistrează la centrală ca un telefon, la fel ca MicroSIP. Datele rămân doar în acest browser.</p>
+            <div class="grid-2">
+              <label>Adresa WebSocket (WSS)<input type="text" id="ph-wss" placeholder="wss://pbx.itc-tech.ro:8089/ws" /></label>
+              <label>Domeniu SIP (adresa centralei)<input type="text" id="ph-domain" placeholder="pbx.itc-tech.ro" /></label>
+              <label>Interior<input type="text" id="ph-ext" inputmode="numeric" placeholder="ex: 101" /></label>
+              <label>Parola interiorului<input type="password" id="ph-pass" autocomplete="new-password" placeholder="secretul din FreePBX" /></label>
+              <label>Nume afișat<input type="text" id="ph-name" placeholder="ex: Leonard – IT&amp;C TECH" /></label>
+              <label>Server STUN<input type="text" id="ph-stun" placeholder="stun:stun.l.google.com:19302" /></label>
+            </div>
+            <label class="check"><input type="checkbox" id="ph-auto" checked /> Conectează automat când deschid dashboard-ul</label>
+            <div class="actions-row">
+              <button class="btn btn-primary" type="submit">Salvează și conectează</button>
+              <button class="btn" type="button" id="ph-disconnect">Deconectează</button>
+              <span class="muted small" id="ph-msg"></span>
+            </div>
+            <details class="guide">
+              <summary>Ce trebuie activat în FreePBX (o singură dată)</summary>
+              <ol>
+                <li><strong>Certificat valid</strong> pentru adresa centralei: Admin → Certificate Management → New Certificate → Let's Encrypt, apoi îl setezi ca implicit. Fără certificat valid, browserul refuză conexiunea.</li>
+                <li><strong>Serverul HTTPS al Asterisk</strong>: Settings → Advanced Settings → „Enable the mini-HTTP Server” = Yes și „Enable TLS for the mini-HTTP Server” = Yes (portul 8089). Submit → Apply Config.</li>
+                <li><strong>Interiorul tău</strong>: Applications → Extensions → interiorul → tab Advanced → „Enable WebRTC defaults” = Yes și alegi certificatul de la pasul 1. Submit → Apply Config. Dacă apelurile nu au sunet, verifică în același tab: Transport = wss, Media Encryption = DTLS-SRTP, ICE Support = Yes, Enable AVPF = Yes, RTCP Mux = Yes.</li>
+                <li><strong>Mai multe dispozitive pe același interior</strong> (opțional): tot în Advanced, „Max Contacts” = 3, ca să sune și telefonul de birou, și dashboard-ul.</li>
+                <li><strong>Firewall</strong>: permite portul 8089 (TCP) și porturile RTP 10000–20000 (UDP) pentru rețeaua din care lucrezi.</li>
+                <li><strong>Test</strong>: deschide în browser <code>https://ADRESA-CENTRALEI:8089/ws</code>. Dacă primești o eroare de certificat, pasul 1 nu e complet.</li>
+              </ol>
+              <p class="muted small">Adresa WSS este de forma <code>wss://ADRESA-CENTRALEI:8089/ws</code>, iar domeniul SIP este adresa centralei (aceeași ca „Domain” din MicroSIP).</p>
+            </details>
+          </form>
+        </div>
 
         <div class="panel" id="meta-panel">
           <div class="panel-head row"><h2>Facebook și Instagram</h2><span class="badge" id="meta-badge">Neconectat</span></div>
@@ -544,12 +609,26 @@
     </div>
   </div>
 
+  <div class="call-bar" id="call-bar" hidden role="status" aria-live="polite">
+    <div class="cb-info">
+      <span class="cb-icon" id="cb-icon"></span>
+      <div><div class="cb-name" id="cb-name"></div><div class="cb-state" id="cb-state"></div></div>
+    </div>
+    <div class="cb-actions" id="cb-actions"></div>
+    <div class="cb-transfer" id="cb-transfer" hidden>
+      <input type="tel" id="cb-transfer-num" placeholder="Transferă la interior/număr" />
+      <button class="btn btn-sm" id="cb-transfer-go">Transferă</button>
+    </div>
+  </div>
+
   <div class="toast" id="toast" hidden></div>
 
-  <script src="storage.js?v=0.4.0"></script>
-  <script src="generator.js?v=0.4.0"></script>
-  <script src="brand.js?v=0.4.0"></script>
-  <script src="meta.js?v=0.4.0"></script>
-  <script src="app.js?v=0.4.0"></script>
+  <script src="storage.js?v=0.5.0"></script>
+  <script src="generator.js?v=0.5.0"></script>
+  <script src="brand.js?v=0.5.0"></script>
+  <script src="meta.js?v=0.5.0"></script>
+  <script src="jssip.min.js?v=3.14.2"></script>
+  <script src="phone.js?v=0.5.0"></script>
+  <script src="app.js?v=0.5.0"></script>
 </body>
 </html>

@@ -145,10 +145,10 @@ const Meta = (() => {
         if (o.fbBlob) {
           const r = await uploadPhoto(o.pageId, o.fbBlob, token, { message: o.caption, published: "true" });
           fbPhotoId = r.id;
-          out.facebook = { ok: true, url: `https://www.facebook.com/${r.post_id || r.id}` };
+          out.facebook = { ok: true, id: r.post_id || r.id, url: `https://www.facebook.com/${r.post_id || r.id}` };
         } else {
           const r = await api(`/${o.pageId}/feed`, { message: o.caption }, "POST", token);
-          out.facebook = { ok: true, url: `https://www.facebook.com/${r.id}` };
+          out.facebook = { ok: true, id: r.id, url: `https://www.facebook.com/${r.id}` };
         }
       } catch (e) {
         out.facebook = { ok: false, error: e.message };
@@ -181,7 +181,7 @@ const Meta = (() => {
         try {
           url = (await api(`/${m.id}`, { fields: "permalink" }, "GET", token)).permalink || url;
         } catch {}
-        out.instagram = { ok: true, url };
+        out.instagram = { ok: true, id: m.id, url };
       } catch (e) {
         out.instagram = { ok: false, error: e.message };
       }
@@ -196,5 +196,33 @@ const Meta = (() => {
     } catch {}
   }
 
-  return { status, login, pages, publish, logout, loadSdk };
+  /**
+   * Statistici pentru postările publicate.
+   * fbIds / igIds: liste de ID-uri. Întoarce { [id]: { likes, comments, shares } }.
+   */
+  async function stats(appId, pageId, fbIds = [], igIds = []) {
+    const p = await page(appId, pageId);
+    const token = p.access_token;
+    const out = {};
+    const chunk = (arr) => arr.reduce((a, x, i) => (i % 40 ? a[a.length - 1].push(x) : a.push([x]), a), []);
+    for (const ids of chunk(fbIds)) {
+      const r = await api("/", { ids: ids.join(","), fields: "reactions.summary(total_count).limit(0),comments.summary(total_count).limit(0),shares" }, "GET", token);
+      ids.forEach((id) => {
+        const v = r[id];
+        if (!v) return;
+        out[id] = {
+          likes: (v.reactions && v.reactions.summary && v.reactions.summary.total_count) || 0,
+          comments: (v.comments && v.comments.summary && v.comments.summary.total_count) || 0,
+          shares: (v.shares && v.shares.count) || 0,
+        };
+      });
+    }
+    for (const ids of chunk(igIds)) {
+      const r = await api("/", { ids: ids.join(","), fields: "like_count,comments_count" }, "GET", token);
+      ids.forEach((id) => r[id] && (out[id] = { likes: r[id].like_count || 0, comments: r[id].comments_count || 0, shares: 0 }));
+    }
+    return out;
+  }
+
+  return { status, login, pages, publish, logout, loadSdk, stats };
 })();

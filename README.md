@@ -18,6 +18,22 @@ Totul rulează în browser: fără server și fără costuri.
 - **Calendar:** muți o postare pe altă zi trăgând-o cu mouse-ul.
 - **Cod PIN la intrare, backup export/import** (cu imagini).
 
+## Telefon (FreePBX, fără MicroSIP)
+
+Pagina **Telefon** din dashboard se înregistrează la centrala FreePBX prin WebRTC (biblioteca JsSIP, inclusă în `jssip.min.js`). Poți da și primi apeluri, ai mut, hold, tonuri DTMF, transfer și istoric al apelurilor. Bara de apel apare pe orice pagină a dashboard-ului.
+
+Ce trebuie activat în FreePBX:
+1. Certificat valid (Let's Encrypt) pentru adresa centralei
+2. Advanced Settings: „Enable the mini-HTTP Server” și „Enable TLS for the mini-HTTP Server” = Yes (port 8089)
+3. Extension → Advanced: „Enable WebRTC defaults” = Yes și certificatul de la pasul 1
+4. Firewall: 8089/TCP și 10000–20000/UDP
+
+În dashboard: Setări → Telefon → `wss://ADRESA-CENTRALEI:8089/ws`, domeniul, interiorul și parola.
+
+## Statistici
+
+În Postări → „Actualizează statisticile” se aduc aprecierile, comentariile și distribuirile postărilor publicate (Facebook + Instagram). Nu sunt disponibile pe o pagină nepublicată.
+
 ## Conectare Facebook și Instagram (o singură dată)
 
 1. Instagram-ul trebuie să fie cont **Business sau Creator** și **legat de pagina de Facebook**.
@@ -37,7 +53,9 @@ app.js                logica interfeței
 storage.js            date: postări, setări, imagini (localStorage + IndexedDB)
 generator.js          texte: șabloane + Claude API
 brand.js              imagini de brand (canvas)
-meta.js               publicare Facebook + Instagram (Graph API)
+meta.js               publicare Facebook + Instagram (Graph API) + statistici
+phone.js              telefon WebRTC pentru FreePBX
+jssip.min.js          biblioteca SIP (JsSIP 3.14.2, licență MIT)
 sw.js                 offline + notificări
 manifest.webmanifest  instalare pe telefon
 icon-192.png, icon-512.png

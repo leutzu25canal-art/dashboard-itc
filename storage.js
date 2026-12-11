@@ -240,7 +240,7 @@ const Store = (() => {
       const i = article.id ? state.articles.findIndex((a) => a.id === article.id) : -1;
       if (i >= 0) {
         state.articles[i] = article;
-        log(logText || `Articol actualizat: „${article.title}”`);
+        if (logText !== false) log(logText || `Articol actualizat: „${article.title}”`);
       } else {
         article.id = uid();
         article.createdAt = article.updatedAt;

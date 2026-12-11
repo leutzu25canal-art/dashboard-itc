@@ -610,6 +610,58 @@
     }
   });
 
+  // ---------- Statistici ----------
+  // ID-ul postării: salvat la publicare sau extras din link (postări mai vechi)
+  function postIds(a) {
+    const L = a.links || {};
+    const fb = L.facebook && L.facebook.ok ? L.facebook.id || (L.facebook.url || "").split("/").pop() : null;
+    const ig = L.instagram && L.instagram.ok ? L.instagram.id || null : null;
+    return { fb, ig };
+  }
+  function statsCell(a) {
+    if (a.status !== "published" || !a.stats) return '<span class="muted">—</span>';
+    const t = Object.values(a.stats).reduce((s, x) => ({ likes: s.likes + x.likes, comments: s.comments + x.comments, shares: s.shares + x.shares }), { likes: 0, comments: 0, shares: 0 });
+    return `<span class="st" title="Aprecieri, comentarii, distribuiri (Facebook + Instagram)">
+      <span>👍 ${t.likes}</span><span>💬 ${t.comments}</span><span>↗ ${t.shares}</span></span>`;
+  }
+  async function refreshStats() {
+    const s = Store.getSettings();
+    if (!s.meta.appId || !s.meta.pageId) return toast("Conectează întâi Facebook în Setări.", 4000);
+    const pub = Store.getArticles().filter((a) => a.status === "published" && a.links);
+    const fbIds = [], igIds = [];
+    pub.forEach((a) => {
+      const { fb, ig } = postIds(a);
+      if (fb) fbIds.push(fb);
+      if (ig) igIds.push(ig);
+    });
+    if (!fbIds.length && !igIds.length) return toast("Nu există încă postări publicate prin dashboard.");
+    const btn = $("#btn-stats");
+    btn.disabled = true;
+    btn.textContent = "Se actualizează…";
+    try {
+      const res = await Meta.stats(s.meta.appId, s.meta.pageId, fbIds, igIds);
+      let n = 0;
+      pub.forEach((a) => {
+        const { fb, ig } = postIds(a);
+        const st = {};
+        if (fb && res[fb]) st.facebook = res[fb];
+        if (ig && res[ig]) st.instagram = res[ig];
+        if (Object.keys(st).length) {
+          n++;
+          Store.saveArticle({ ...a, stats: st, statsAt: new Date().toISOString() }, false);
+        }
+      });
+      render();
+      toast(n ? `Statistici actualizate pentru ${n} postări.` : "Facebook nu a returnat statistici (pe o pagină nepublicată nu sunt disponibile).", 5000);
+    } catch (e) {
+      toast(/does not exist|Unsupported get/.test(e.message) ? "Statisticile nu sunt disponibile pe o pagină nepublicată. Vor merge pe pagina reală." : e.message, 6000);
+    } finally {
+      btn.disabled = false;
+      btn.textContent = "Actualizează statisticile";
+    }
+  }
+  $("#btn-stats").addEventListener("click", refreshStats);
+
   // ---------- Postări ----------
   async function renderArticles() {
     const q = $("#search").value.trim().toLowerCase();
@@ -631,6 +683,7 @@
         <td>${badge(a.status)}${isPending(a) ? ' <span class="badge badge-pending">De aprobat</span>' : ""}</td>
         <td>${esc((a.channels || []).join(", ")) || "—"}</td>
         <td>${fmtDate(a.publishAt)}</td>
+        <td>${statsCell(a)}</td>
         <td class="right">
           <span class="row-actions">
             ${isPending(a) ? `<button class="btn btn-sm btn-yes" data-yes="${a.id}">Da</button><button class="btn btn-sm btn-no" data-no="${a.id}">Nu</button>` : ""}
@@ -1239,6 +1292,177 @@
     }
   });
 
+
+  // ---------- Telefon (FreePBX) ----------
+  const PH_LABEL = { off: "Deconectat", connecting: "Se conectează…", online: "Conectat", error: "Eroare" };
+  const fmtDur = (sec) => `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, "0")}`;
+  const ICON = {
+    phone: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h3l2 5-2.5 1.5a11 11 0 0 0 6 6L15 14l5 2v3a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2"/></svg>',
+    in: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17 7 7 17M7 9v8h8"/></svg>',
+    out: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7M9 7h8v8"/></svg>',
+  };
+
+  // tastatura
+  const KEYS = [["1", ""], ["2", "ABC"], ["3", "DEF"], ["4", "GHI"], ["5", "JKL"], ["6", "MNO"], ["7", "PQRS"], ["8", "TUV"], ["9", "WXYZ"], ["*", ""], ["0", "+"], ["#", ""]];
+  $("#ph-keypad").innerHTML = KEYS.map(([k, l]) => `<button type="button" class="key" data-key="${k}"><span>${k}</span><small>${l}</small></button>`).join("");
+  $("#ph-keypad").addEventListener("click", (e) => {
+    const b = e.target.closest("[data-key]");
+    if (!b) return;
+    const k = b.dataset.key;
+    if (Phone.state().call && Phone.state().call.state === "active") Phone.dtmf(k);
+    $("#ph-number").value += k;
+    $("#ph-number").focus();
+  });
+  $("#ph-back").addEventListener("click", () => ($("#ph-number").value = $("#ph-number").value.slice(0, -1)));
+  function dial(num) {
+    try {
+      Phone.call(num);
+    } catch (e) {
+      toast(e.message, 4000);
+    }
+  }
+  $("#ph-call").addEventListener("click", () => dial($("#ph-number").value));
+  $("#ph-number").addEventListener("keydown", (e) => e.key === "Enter" && dial($("#ph-number").value));
+  $("#ph-clear").addEventListener("click", () => confirm("Ștergi istoricul apelurilor de pe acest dispozitiv?") && Phone.clearHistory());
+  $("#ph-history").addEventListener("click", (e) => {
+    const b = e.target.closest("[data-dial]");
+    if (b) dial(b.dataset.dial);
+  });
+
+  function renderPhone(st) {
+    const label = PH_LABEL[st.status];
+    const dot = $("#nav-phone-dot");
+    dot.className = "ph-dot " + st.status;
+    dot.title = label;
+    $("#ph-status").innerHTML = `<span class="ph-dot ${st.status}"></span>${label}${st.status === "online" ? " · interior " + esc(Phone.getConfig().ext) : ""}`;
+    $("#ph-badge").textContent = label;
+    $("#ph-badge").className = "badge " + ({ online: "badge-published", error: "badge-rejected", connecting: "badge-scheduled" }[st.status] || "badge-draft");
+    $("#ph-msg").textContent = st.error || "";
+    $("#ph-hint").innerHTML = !Phone.configured()
+      ? 'Telefonul nu e configurat. Completează datele în <a href="#" data-goto="settings">Setări → Telefon</a>.'
+      : st.status === "online"
+      ? "Scrie numărul și apasă Enter sau Sună. În timpul apelului, tastele trimit tonuri (de ex. pentru meniuri)."
+      : esc(st.error || "Se conectează la centrală…");
+    $("#ph-call").disabled = st.status !== "online" || !!st.call;
+
+    // istoric
+    const h = Phone.history();
+    $("#ph-history").innerHTML = h.length
+      ? h
+          .slice(0, 60)
+          .map((c) => {
+            const cls = c.missed ? "missed" : c.dir;
+            const what = c.missed ? "Pierdut" : c.failed ? "Nepreluat" : c.dir === "in" ? "Primit" : "Efectuat";
+            return `<li class="call-row ${cls}">
+              <span class="call-ic">${c.dir === "in" ? ICON.in : ICON.out}</span>
+              <span class="call-who"><strong>${esc(c.name || c.number)}</strong><span class="muted small">${c.name ? esc(c.number) + " · " : ""}${what}${c.dur ? " · " + fmtDur(c.dur) : ""}</span></span>
+              <span class="muted small nowrap">${fmtDate(new Date(c.at).toISOString())}</span>
+              <button class="btn btn-sm" data-dial="${esc(c.number)}" title="Sună înapoi">${ICON.phone}</button>
+            </li>`;
+          })
+          .join("")
+      : `<li class="empty-row">Niciun apel încă.</li>`;
+
+    // bara de apel
+    const bar = $("#call-bar");
+    const c = st.call;
+    bar.hidden = !c;
+    if (!c) {
+      $("#cb-transfer").hidden = true;
+      return;
+    }
+    bar.className = "call-bar " + (c.dir === "in" && c.state === "ringing" ? "incoming" : "");
+    $("#cb-icon").innerHTML = c.dir === "in" ? ICON.in : ICON.out;
+    $("#cb-name").textContent = c.name || c.number;
+    const stateText = {
+      ringing: c.dir === "in" ? "Te sună… " + (c.name ? c.number : "") : "Sună…",
+      calling: "Se apelează…",
+      active: (c.held ? "În așteptare · " : c.muted ? "Microfon oprit · " : "") + fmtDur(Math.round((Date.now() - (c.start || Date.now())) / 1000)),
+    }[c.state];
+    $("#cb-state").textContent = stateText;
+    const btns =
+      c.dir === "in" && c.state === "ringing"
+        ? `<button class="btn btn-yes" data-cb="answer">Răspunde</button><button class="btn btn-end" data-cb="hangup">Respinge</button>`
+        : c.state === "active"
+        ? `<button class="btn btn-sm ${c.muted ? "on" : ""}" data-cb="mute">${c.muted ? "Pornește microfonul" : "Mut"}</button>
+           <button class="btn btn-sm ${c.held ? "on" : ""}" data-cb="hold">${c.held ? "Reia" : "Hold"}</button>
+           <button class="btn btn-sm" data-cb="transfer">Transfer</button>
+           <button class="btn btn-end" data-cb="hangup">Închide</button>`
+        : `<button class="btn btn-end" data-cb="hangup">Anulează</button>`;
+    if ($("#cb-actions").dataset.sig !== c.state + c.muted + c.held + c.dir) {
+      $("#cb-actions").innerHTML = btns;
+      $("#cb-actions").dataset.sig = c.state + c.muted + c.held + c.dir;
+    }
+  }
+  $("#cb-actions").addEventListener("click", (e) => {
+    const b = e.target.closest("[data-cb]");
+    if (!b) return;
+    const a = b.dataset.cb;
+    if (a === "answer") Phone.answer();
+    if (a === "hangup") Phone.hangup();
+    if (a === "mute") Phone.toggleMute();
+    if (a === "hold") Phone.toggleHold();
+    if (a === "transfer") {
+      $("#cb-transfer").hidden = !$("#cb-transfer").hidden;
+      $("#cb-transfer-num").focus();
+    }
+  });
+  $("#cb-transfer-go").addEventListener("click", () => {
+    Phone.transfer($("#cb-transfer-num").value);
+    $("#cb-transfer").hidden = true;
+    toast("Apel transferat");
+  });
+  Phone.onChange(renderPhone);
+  setInterval(() => Phone.state().call && Phone.state().call.state === "active" && renderPhone(Phone.state()), 1000);
+  document.addEventListener("click", (e) => {
+    const g = e.target.closest("[data-goto]");
+    if (g) {
+      e.preventDefault();
+      showView(g.dataset.goto);
+      if (g.dataset.goto === "settings") $("#phone-panel").scrollIntoView({ behavior: "smooth" });
+    }
+  });
+
+  // setări telefon
+  function fillPhoneForm() {
+    const c = Phone.getConfig();
+    $("#ph-wss").value = c.wss || "";
+    $("#ph-domain").value = c.domain || "";
+    $("#ph-ext").value = c.ext || "";
+    $("#ph-pass").value = c.password || "";
+    $("#ph-name").value = c.name || "";
+    $("#ph-stun").value = c.stun || "";
+    $("#ph-auto").checked = c.auto !== false;
+  }
+  $("#ph-domain").addEventListener("change", () => {
+    const d = $("#ph-domain").value.trim();
+    if (d && !$("#ph-wss").value.trim()) $("#ph-wss").value = `wss://${d}:8089/ws`;
+  });
+  $("#ph-form").addEventListener("submit", (e) => {
+    e.preventDefault();
+    let wss = $("#ph-wss").value.trim();
+    const domain = $("#ph-domain").value.trim().replace(/^sips?:/, "").replace(/\/.*$/, "");
+    if (!wss && domain) wss = `wss://${domain}:8089/ws`;
+    if (wss && !/^wss:\/\//.test(wss)) return toast("Adresa trebuie să înceapă cu wss:// (conexiune securizată).", 5000);
+    Phone.saveConfig({
+      wss,
+      domain,
+      ext: $("#ph-ext").value.trim(),
+      password: $("#ph-pass").value,
+      name: $("#ph-name").value.trim(),
+      stun: $("#ph-stun").value.trim(),
+      auto: $("#ph-auto").checked,
+    });
+    document.activeElement.blur();
+    fillPhoneForm();
+    Phone.connect();
+    toast("Se conectează la centrală…");
+  });
+  $("#ph-disconnect").addEventListener("click", () => {
+    Phone.disconnect();
+    toast("Telefon deconectat");
+  });
+
   // ---------- Start ----------
   function checkDue(silent) {
     const pending = Store.getArticles().filter(isPending);
@@ -1257,6 +1481,9 @@
     renderLogo();
     renderPin();
     renderNotif();
+    fillPhoneForm();
+    renderPhone(Phone.state());
+    if (Phone.configured() && Phone.getConfig().auto !== false) Phone.connect();
     lastPending = Store.getArticles().filter(isPending).length;
     checkDue(true);
     setInterval(() => checkDue(false), 60000);
