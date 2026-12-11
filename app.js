@@ -899,7 +899,7 @@
     const c = e.target.closest("[data-close]");
     if (c) c.dataset.close === "editor" ? closeEditor() : ($("#" + c.dataset.close).hidden = true);
   });
-  ["editor", "ready", "brandm"].forEach((id) =>
+  ["editor", "ready", "brandm", "contactm"].forEach((id) =>
     $("#" + id).addEventListener("mousedown", (e) => {
       if (e.target.id === id) id === "editor" ? closeEditor() : ($("#" + id).hidden = true);
     })
@@ -907,6 +907,7 @@
   document.addEventListener("keydown", (e) => {
     if (e.key !== "Escape") return;
     if (!$("#brandm").hidden) return ($("#brandm").hidden = true);
+    if (!$("#contactm").hidden) return ($("#contactm").hidden = true);
     closeEditor();
     $("#ready").hidden = true;
   });
@@ -1345,23 +1346,7 @@
       : esc(st.error || "Se conectează la centrală…");
     $("#ph-call").disabled = st.status !== "online" || !!st.call;
 
-    // istoric
-    const h = Phone.history();
-    $("#ph-history").innerHTML = h.length
-      ? h
-          .slice(0, 60)
-          .map((c) => {
-            const cls = c.missed ? "missed" : c.dir;
-            const what = c.missed ? "Pierdut" : c.failed ? "Nepreluat" : c.dir === "in" ? "Primit" : "Efectuat";
-            return `<li class="call-row ${cls}">
-              <span class="call-ic">${c.dir === "in" ? ICON.in : ICON.out}</span>
-              <span class="call-who"><strong>${esc(c.name || c.number)}</strong><span class="muted small">${c.name ? esc(c.number) + " · " : ""}${what}${c.dur ? " · " + fmtDur(c.dur) : ""}</span></span>
-              <span class="muted small nowrap">${fmtDate(new Date(c.at).toISOString())}</span>
-              <button class="btn btn-sm" data-dial="${esc(c.number)}" title="Sună înapoi">${ICON.phone}</button>
-            </li>`;
-          })
-          .join("")
-      : `<li class="empty-row">Niciun apel încă.</li>`;
+    renderCallLists();
 
     // bara de apel
     const bar = $("#call-bar");
@@ -1373,7 +1358,7 @@
     }
     bar.className = "call-bar " + (c.dir === "in" && c.state === "ringing" ? "incoming" : "");
     $("#cb-icon").innerHTML = c.dir === "in" ? ICON.in : ICON.out;
-    $("#cb-name").textContent = c.name || c.number;
+    $("#cb-name").textContent = c.name || Phone.nameFor(c.number) || c.number;
     const stateText = {
       ringing: c.dir === "in" ? "Te sună… " + (c.name ? c.number : "") : "Sună…",
       calling: "Se apelează…",
@@ -1387,11 +1372,13 @@
         ? `<button class="btn btn-sm ${c.muted ? "on" : ""}" data-cb="mute">${c.muted ? "Pornește microfonul" : "Mut"}</button>
            <button class="btn btn-sm ${c.held ? "on" : ""}" data-cb="hold">${c.held ? "Reia" : "Hold"}</button>
            <button class="btn btn-sm" data-cb="transfer">Transfer</button>
+           <button class="btn btn-sm ${c.recording ? "rec" : ""}" data-cb="record">${c.recording ? "● Oprește înregistrarea" : "Înregistrează"}</button>
            <button class="btn btn-end" data-cb="hangup">Închide</button>`
         : `<button class="btn btn-end" data-cb="hangup">Anulează</button>`;
-    if ($("#cb-actions").dataset.sig !== c.state + c.muted + c.held + c.dir) {
+    const sig = c.state + c.muted + c.held + c.dir + !!c.recording;
+    if ($("#cb-actions").dataset.sig !== sig) {
       $("#cb-actions").innerHTML = btns;
-      $("#cb-actions").dataset.sig = c.state + c.muted + c.held + c.dir;
+      $("#cb-actions").dataset.sig = sig;
     }
   }
   $("#cb-actions").addEventListener("click", (e) => {
@@ -1402,6 +1389,7 @@
     if (a === "hangup") Phone.hangup();
     if (a === "mute") Phone.toggleMute();
     if (a === "hold") Phone.toggleHold();
+    if (a === "record") Phone.toggleRecord();
     if (a === "transfer") {
       $("#cb-transfer").hidden = !$("#cb-transfer").hidden;
       $("#cb-transfer-num").focus();
@@ -1423,6 +1411,161 @@
     }
   });
 
+  // ---------- Istoric și contacte ----------
+  let ptab = "history";
+  let hfilter = "all";
+  const q = () => $("#ph-search").value.trim().toLowerCase();
+  const matchQ = (...vals) => !q() || vals.some((v) => String(v || "").toLowerCase().includes(q()) || String(v || "").replace(/\D/g, "").includes(q().replace(/\D/g, "") || "\u0000"));
+
+  function renderCallLists() {
+    const all = Phone.history();
+    const list = all
+      .filter((c) => hfilter === "all" || (hfilter === "missed" ? c.missed : hfilter === "in" ? c.dir === "in" && !c.missed : c.dir === "out"))
+      .map((c) => ({ ...c, label: Phone.nameFor(c.number) || c.name }))
+      .filter((c) => matchQ(c.label, c.number))
+      .slice(0, 150);
+    $("#ph-history").innerHTML = list.length
+      ? list
+          .map((c) => {
+            const cls = c.missed ? "missed" : c.dir;
+            const what = c.missed ? (c.cause === "DND" ? "Respins (Nu deranja)" : "Pierdut") : c.elsewhere ? "Preluat de alt interior" : c.failed ? "Nepreluat" : c.dir === "in" ? "Primit" : "Efectuat";
+            return `<li class="call-row ${cls}">
+              <span class="call-ic">${c.dir === "in" ? ICON.in : ICON.out}</span>
+              <span class="call-who"><strong>${esc(c.label || c.number)}</strong><span class="muted small">${c.label ? esc(c.number) + " · " : ""}${what}${c.dur ? " · " + fmtDur(c.dur) : ""}</span></span>
+              <span class="muted small nowrap">${fmtDate(new Date(c.at).toISOString())}</span>
+              <button class="btn btn-sm" data-dial="${esc(c.number)}" title="Sună">${ICON.phone}</button>
+            </li>`;
+          })
+          .join("")
+      : `<li class="empty-row">${all.length ? "Niciun apel pentru filtrul ales." : "Niciun apel încă. Poți importa istoricul din MicroSIP în Setări → Telefon."}</li>`;
+
+    const cs = Phone.contacts()
+      .filter((c) => matchQ(c.name, c.number, c.mobile, c.phone, c.comment))
+      .sort((a, b) => (b.starred - a.starred) || a.name.localeCompare(b.name, "ro"));
+    $("#ph-contacts-count").textContent = Phone.contacts().length || "";
+    $("#ph-contacts").innerHTML = cs.length
+      ? cs
+          .map(
+            (c) => `<li class="call-row contact">
+              <span class="avatar">${esc((c.name || "?").trim().charAt(0).toUpperCase())}</span>
+              <span class="call-who"><strong>${c.starred ? "★ " : ""}${esc(c.name)}</strong><span class="muted small">${esc([c.number, c.mobile].filter(Boolean).join(" · "))}${c.comment ? " · " + esc(c.comment) : ""}</span></span>
+              <button class="btn btn-sm" data-cedit="${c.id}">Editează</button>
+              <button class="btn btn-sm" data-dial="${esc(c.number || c.mobile)}" title="Sună">${ICON.phone}</button>
+            </li>`
+          )
+          .join("")
+      : `<li class="empty-row">${Phone.contacts().length ? "Niciun contact găsit." : "Nu ai contacte. Importă-le din MicroSIP (Setări → Telefon) sau adaugă unul nou."}</li>`;
+  }
+  $$("[data-ptab]").forEach((b) =>
+    b.addEventListener("click", () => {
+      ptab = b.dataset.ptab;
+      $$("[data-ptab]").forEach((x) => x.classList.toggle("active", x === b));
+      $("#ph-history").hidden = ptab !== "history";
+      $("#ph-hfilter").hidden = ptab !== "history";
+      $("#ph-clear").hidden = ptab !== "history";
+      $("#ph-contacts").hidden = ptab !== "contacts";
+      $("#ph-add-contact").hidden = ptab !== "contacts";
+      renderCallLists();
+    })
+  );
+  $$("[data-hf]").forEach((b) =>
+    b.addEventListener("click", () => {
+      hfilter = b.dataset.hf;
+      $$("[data-hf]").forEach((x) => x.classList.toggle("active", x === b));
+      renderCallLists();
+    })
+  );
+  $("#ph-search").addEventListener("input", renderCallLists);
+  $$("[data-quick]").forEach((b) =>
+    b.addEventListener("click", () => {
+      const code = b.dataset.quick;
+      if (code === "**") {
+        $("#ph-number").value = "**";
+        $("#ph-number").focus();
+        toast("Scrie interiorul care sună, apoi apasă Sună.");
+      } else dial(code);
+    })
+  );
+
+  // fereastra contact
+  function openContact(c) {
+    const x = c || { name: "", number: $("#ph-number").value || "", mobile: "", email: "", comment: "", starred: false };
+    $("#cm-title").textContent = c ? "Editează contactul" : "Contact nou";
+    $("#cm-id").value = x.id || "";
+    $("#cm-name").value = x.name || "";
+    $("#cm-number").value = x.number || "";
+    $("#cm-mobile").value = x.mobile || "";
+    $("#cm-email").value = x.email || "";
+    $("#cm-comment").value = x.comment || "";
+    $("#cm-starred").checked = !!x.starred;
+    $("#cm-delete").hidden = !c;
+    $("#contactm").hidden = false;
+    $("#cm-name").focus();
+  }
+  $("#ph-add-contact").addEventListener("click", () => openContact());
+  $("#ph-contacts").addEventListener("click", (e) => {
+    const b = e.target.closest("[data-cedit]");
+    if (b) openContact(Phone.contacts().find((c) => c.id === b.dataset.cedit));
+  });
+  $("#ph-contacts").addEventListener("click", (e) => {
+    const b = e.target.closest("[data-dial]");
+    if (b) dial(b.dataset.dial);
+  });
+  $("#contact-form").addEventListener("submit", (e) => {
+    e.preventDefault();
+    const id = $("#cm-id").value;
+    const prev = id ? Phone.contacts().find((c) => c.id === id) : {};
+    Phone.upsertContact({
+      ...prev,
+      id: id || undefined,
+      name: $("#cm-name").value.trim(),
+      number: $("#cm-number").value.trim(),
+      mobile: $("#cm-mobile").value.trim(),
+      email: $("#cm-email").value.trim(),
+      comment: $("#cm-comment").value.trim(),
+      starred: $("#cm-starred").checked,
+    });
+    $("#contactm").hidden = true;
+    toast("Contact salvat");
+  });
+  $("#cm-delete").addEventListener("click", () => {
+    const id = $("#cm-id").value;
+    if (id && confirm("Ștergi acest contact?")) {
+      Phone.deleteContact(id);
+      $("#contactm").hidden = true;
+      toast("Contact șters");
+    }
+  });
+
+  // Nu deranja (rapid) + import
+  $("#ph-dnd-quick").addEventListener("change", () => {
+    Phone.saveConfig({ dnd: $("#ph-dnd-quick").checked });
+    $("#ph-dnd").checked = $("#ph-dnd-quick").checked;
+    toast($("#ph-dnd-quick").checked ? "Nu deranja: apelurile primite sunt respinse automat." : "Nu deranja oprit.");
+  });
+  $("#ph-import").addEventListener("change", async (e) => {
+    const files = [...e.target.files];
+    e.target.value = "";
+    if (!files.length) return;
+    try {
+      const r = await Phone.importMicroSIP(files);
+      if (r.account) {
+        const c = Phone.getConfig();
+        const d = r.account.domain;
+        Phone.saveConfig({
+          domain: c.domain || d,
+          wss: c.wss || `wss://${d}:8089/ws`,
+          ext: c.ext || r.account.ext,
+          name: c.name || r.account.name,
+        });
+        fillPhoneForm();
+      }
+      toast(`Importat din MicroSIP: ${r.contacts} contacte, ${r.calls} apeluri${r.account ? ", datele contului (fără parolă)" : ""}.`, 6000);
+    } catch (err) {
+      toast("Fișierele nu au putut fi citite: " + err.message, 6000);
+    }
+  });
+
   // setări telefon
   function fillPhoneForm() {
     const c = Phone.getConfig();
@@ -1433,6 +1576,8 @@
     $("#ph-name").value = c.name || "";
     $("#ph-stun").value = c.stun || "";
     $("#ph-auto").checked = c.auto !== false;
+    $("#ph-dnd").checked = $("#ph-dnd-quick").checked = !!c.dnd;
+    $("#ph-aa").checked = !!c.autoAnswer;
   }
   $("#ph-domain").addEventListener("change", () => {
     const d = $("#ph-domain").value.trim();
@@ -1452,6 +1597,8 @@
       name: $("#ph-name").value.trim(),
       stun: $("#ph-stun").value.trim(),
       auto: $("#ph-auto").checked,
+      dnd: $("#ph-dnd").checked,
+      autoAnswer: $("#ph-aa").checked,
     });
     document.activeElement.blur();
     fillPhoneForm();

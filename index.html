@@ -12,7 +12,7 @@
   <link rel="icon" href="logo-mark.png" />
   <link rel="apple-touch-icon" href="icon-192.png" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
-  <link rel="stylesheet" href="style.css?v=0.5.0" />
+  <link rel="stylesheet" href="style.css?v=0.6.0" />
 </head>
 <body>
   <div class="lock" id="lock" hidden>
@@ -285,7 +285,10 @@
             <h1>Telefon</h1>
             <p class="muted">Apeluri prin centrala FreePBX, direct din dashboard.</p>
           </div>
-          <div class="ph-status" id="ph-status"></div>
+          <div class="ph-head-actions">
+            <label class="dnd-toggle" title="Respinge automat apelurile primite"><input type="checkbox" id="ph-dnd-quick" /> Nu deranja</label>
+            <div class="ph-status" id="ph-status"></div>
+          </div>
         </header>
         <div class="phone-layout">
           <div class="panel dialer">
@@ -297,11 +300,32 @@
               </button>
               <button class="btn icon-btn" id="ph-back" aria-label="Șterge ultima cifră">⌫</button>
             </div>
+            <div class="quick-dial">
+              <button type="button" class="btn btn-sm" data-quick="*97">Mesagerie vocală</button>
+              <button type="button" class="btn btn-sm" data-quick="**">Preia un apel…</button>
+            </div>
             <p class="muted small ph-hint" id="ph-hint"></p>
           </div>
           <div class="panel">
-            <div class="panel-head row"><h2>Istoric apeluri</h2><button class="btn btn-sm" id="ph-clear">Șterge istoricul</button></div>
+            <div class="panel-head row">
+              <div class="tabs" role="tablist">
+                <button class="tab active" data-ptab="history" role="tab">Istoric</button>
+                <button class="tab" data-ptab="contacts" role="tab">Contacte <span class="tab-count" id="ph-contacts-count"></span></button>
+              </div>
+              <div class="actions-row">
+                <input type="search" id="ph-search" class="ph-search" placeholder="Caută nume sau număr…" />
+                <button class="btn btn-sm" id="ph-add-contact" hidden>+ Contact</button>
+                <button class="btn btn-sm" id="ph-clear">Șterge istoricul</button>
+              </div>
+            </div>
+            <div class="hist-filter" id="ph-hfilter">
+              <button class="chip-btn active" data-hf="all">Toate</button>
+              <button class="chip-btn" data-hf="missed">Pierdute</button>
+              <button class="chip-btn" data-hf="in">Primite</button>
+              <button class="chip-btn" data-hf="out">Efectuate</button>
+            </div>
             <ul class="list calls" id="ph-history"></ul>
+            <ul class="list calls" id="ph-contacts" hidden></ul>
           </div>
         </div>
       </section>
@@ -326,6 +350,13 @@
               <label>Server STUN<input type="text" id="ph-stun" placeholder="stun:stun.l.google.com:19302" /></label>
             </div>
             <label class="check"><input type="checkbox" id="ph-auto" checked /> Conectează automat când deschid dashboard-ul</label>
+            <label class="check"><input type="checkbox" id="ph-dnd" /> Nu deranja (respinge automat apelurile primite)</label>
+            <label class="check"><input type="checkbox" id="ph-aa" /> Răspuns automat la apelurile primite</label>
+            <div class="import-box">
+              <div><strong>Importă din MicroSIP</strong>
+                <p class="muted small">Alege fișierele <code>Contacts.xml</code> și <code>MicroSIP.ini</code> din <code>%APPDATA%\MicroSIP</code>. Se importă contactele, istoricul apelurilor și datele contului, fără parolă.</p></div>
+              <label class="btn">Alege fișierele<input type="file" id="ph-import" accept=".xml,.ini" multiple hidden /></label>
+            </div>
             <div class="actions-row">
               <button class="btn btn-primary" type="submit">Salvează și conectează</button>
               <button class="btn" type="button" id="ph-disconnect">Deconectează</button>
@@ -609,6 +640,29 @@
     </div>
   </div>
 
+  <div class="modal" id="contactm" hidden>
+    <div class="modal-card small-card">
+      <div class="modal-head"><h2 id="cm-title">Contact nou</h2><button class="icon-btn" data-close="contactm" aria-label="Închide">×</button></div>
+      <form class="form" id="contact-form">
+        <input type="hidden" id="cm-id" />
+        <label>Nume<input type="text" id="cm-name" required /></label>
+        <div class="grid-2">
+          <label>Număr / interior<input type="tel" id="cm-number" required /></label>
+          <label>Mobil<input type="tel" id="cm-mobile" /></label>
+        </div>
+        <label>Email<input type="email" id="cm-email" /></label>
+        <label>Notă<input type="text" id="cm-comment" placeholder="ex: firmă, funcție" /></label>
+        <label class="check"><input type="checkbox" id="cm-starred" /> Favorit</label>
+        <div class="modal-foot">
+          <button type="button" class="btn btn-danger" id="cm-delete">Șterge</button>
+          <span class="spacer"></span>
+          <button type="button" class="btn" data-close="contactm">Anulează</button>
+          <button type="submit" class="btn btn-primary">Salvează</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <div class="call-bar" id="call-bar" hidden role="status" aria-live="polite">
     <div class="cb-info">
       <span class="cb-icon" id="cb-icon"></span>
@@ -623,12 +677,12 @@
 
   <div class="toast" id="toast" hidden></div>
 
-  <script src="storage.js?v=0.5.0"></script>
-  <script src="generator.js?v=0.5.0"></script>
-  <script src="brand.js?v=0.5.0"></script>
-  <script src="meta.js?v=0.5.0"></script>
+  <script src="storage.js?v=0.6.0"></script>
+  <script src="generator.js?v=0.6.0"></script>
+  <script src="brand.js?v=0.6.0"></script>
+  <script src="meta.js?v=0.6.0"></script>
   <script src="jssip.min.js?v=3.14.2"></script>
-  <script src="phone.js?v=0.5.0"></script>
-  <script src="app.js?v=0.5.0"></script>
+  <script src="phone.js?v=0.6.0"></script>
+  <script src="app.js?v=0.6.0"></script>
 </body>
 </html>
