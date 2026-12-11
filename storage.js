@@ -7,7 +7,7 @@
  * Când adăugăm backend-ul, înlocuim doar funcțiile de aici cu apeluri
  * către API — restul aplicației rămâne neschimbat.
  */
-const Storage = (() => {
+const Store = (() => {
   const KEY = "itc-dashboard-v2";
   const OLD_KEY = "itc-dashboard-v1";
 

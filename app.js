@@ -69,13 +69,13 @@
   }
 
   function defaultEngine() {
-    return Storage.getSettings().ai.apiKey ? "claude" : "local";
+    return Store.getSettings().ai.apiKey ? "claude" : "local";
   }
 
   // ---------- Previzualizare postare ----------
   async function renderPreview(el, { text, hashtags, imageId }) {
-    const s = Storage.getSettings();
-    const url = await Storage.Images.url(imageId);
+    const s = Store.getSettings();
+    const url = await Store.Images.url(imageId);
     const body = esc(text || "").replace(/\n/g, "<br>");
     const tags = esc(hashtags || "");
     el.innerHTML = `
@@ -93,7 +93,7 @@
     let current = null;
     async function show(id) {
       current = id;
-      const url = await Storage.Images.url(id);
+      const url = await Store.Images.url(id);
       img.src = url || "";
       img.hidden = !url;
       hint.hidden = !!url;
@@ -102,7 +102,7 @@
     async function handle(file) {
       if (!file || !file.type.startsWith("image/")) return toast("Alege un fișier imagine (JPG, PNG).");
       try {
-        const id = await Storage.Images.save(file);
+        const id = await Store.Images.save(file);
         await show(id);
         onChange(id);
         toast("Imagine încărcată");
@@ -151,7 +151,7 @@
   }
 
   function fillServiceSelects() {
-    const services = Storage.getSettings().services;
+    const services = Store.getSettings().services;
     ["#g-service", "#f-service"].forEach((sel) => {
       const el = $(sel);
       const val = el.value;
@@ -161,7 +161,7 @@
   }
 
   function channelChips(container, selected) {
-    container.innerHTML = Storage.getChannels()
+    container.innerHTML = Store.getChannels()
       .map((c) => `<label class="chip"><input type="checkbox" value="${esc(c)}" ${selected.includes(c) ? "checked" : ""}/>${esc(c)}</label>`)
       .join("");
   }
@@ -169,7 +169,7 @@
 
   // ---------- Prezentare generală + aprobare ----------
   async function renderOverview() {
-    const arts = Storage.getArticles();
+    const arts = Store.getArticles();
     const pending = arts.filter(isPending).sort((a, b) => new Date(a.publishAt) - new Date(b.publishAt));
     const count = (s) => arts.filter((a) => a.status === s).length;
 
@@ -190,7 +190,7 @@
     } else {
       const cards = await Promise.all(
         pending.map(async (a) => {
-          const url = await Storage.Images.url(a.imageId);
+          const url = await Store.Images.url(a.imageId);
           const overdue = new Date(a.publishAt) < new Date(new Date().setHours(0, 0, 0, 0));
           return `
           <div class="approval-card">
@@ -225,36 +225,36 @@
           .join("")
       : `<li class="empty-row">Nicio postare programată. Folosește Generator → Planificare automată.</li>`;
 
-    const act = Storage.getActivity().slice(0, 8);
+    const act = Store.getActivity().slice(0, 8);
     $("#activity-list").innerHTML = act.length
       ? act.map((x) => `<li><span>${esc(x.text)}</span><span class="muted nowrap">${fmtDate(x.at)}</span></li>`).join("")
       : `<li class="empty-row">Nicio activitate încă.</li>`;
   }
 
   async function approve(id) {
-    const a = Storage.getArticle(id);
+    const a = Store.getArticle(id);
     if (!a) return;
-    Storage.saveArticle({ ...a, status: "published", publishedAt: new Date().toISOString() }, `Aprobat și publicat: „${a.title}”`);
+    Store.saveArticle({ ...a, status: "published", publishedAt: new Date().toISOString() }, `Aprobat și publicat: „${a.title}”`);
     render();
     openReady(id);
   }
   function reject(id) {
-    const a = Storage.getArticle(id);
+    const a = Store.getArticle(id);
     if (!a) return;
-    Storage.saveArticle({ ...a, status: "rejected" }, `Respins: „${a.title}”`);
+    Store.saveArticle({ ...a, status: "rejected" }, `Respins: „${a.title}”`);
     render();
     toast("Postare respinsă");
   }
   async function regenerate(id) {
-    const a = Storage.getArticle(id);
+    const a = Store.getArticle(id);
     if (!a) return;
     toast("Se generează textul…", 8000);
     try {
       const out = await Generator.generate(
-        { service: a.service || Storage.getSettings().services[0], platform: "ambele", tone: a.tone || "profesional", length: a.length || "mediu", engine: defaultEngine() },
-        Storage.getSettings()
+        { service: a.service || Store.getSettings().services[0], platform: "ambele", tone: a.tone || "profesional", length: a.length || "mediu", engine: defaultEngine() },
+        Store.getSettings()
       );
-      Storage.saveArticle({ ...a, ...out }, `Text regenerat: „${out.title}”`);
+      Store.saveArticle({ ...a, ...out }, `Text regenerat: „${out.title}”`);
       render();
       toast("Text nou generat");
     } catch (e) {
@@ -266,15 +266,15 @@
   let readyId = null;
   async function openReady(id) {
     readyId = id;
-    const a = Storage.getArticle(id);
+    const a = Store.getArticle(id);
     await renderPreview($("#ready-preview"), a);
     $("#ready-download").hidden = !a.imageId;
     $("#ready").hidden = false;
   }
-  $("#ready-copy").addEventListener("click", () => copy(fullText(Storage.getArticle(readyId))));
+  $("#ready-copy").addEventListener("click", () => copy(fullText(Store.getArticle(readyId))));
   $("#ready-download").addEventListener("click", async () => {
-    const a = Storage.getArticle(readyId);
-    const blob = await Storage.Images.blob(a.imageId);
+    const a = Store.getArticle(readyId);
+    const blob = await Store.Images.blob(a.imageId);
     if (!blob) return;
     const link = document.createElement("a");
     link.href = URL.createObjectURL(blob);
@@ -320,15 +320,15 @@
     btns.forEach((b) => (b.disabled = true));
     $("#g-submit").textContent = "Se generează…";
     try {
-      const out = await Generator.generate(genOpts, Storage.getSettings());
+      const out = await Generator.generate(genOpts, Store.getSettings());
       $("#r-title").value = out.title;
       $("#r-text").value = out.text;
       $("#r-hashtags").value = out.hashtags;
       if (!$("#r-date").value) $("#r-date").value = defaultDate();
       if (!$("#r-channels").children.length) {
         const pl = genOpts.platform;
-        const sel = Storage.getChannels().filter((c) => pl === "ambele" || c.toLowerCase() === pl);
-        channelChips($("#r-channels"), sel.length ? sel : Storage.getChannels());
+        const sel = Store.getChannels().filter((c) => pl === "ambele" || c.toLowerCase() === pl);
+        channelChips($("#r-channels"), sel.length ? sel : Store.getChannels());
       }
       $("#gen-result").hidden = false;
       updateGenPreview();
@@ -350,7 +350,7 @@
     const date = $("#r-date").value;
     if (status === "scheduled" && !date) return toast("Alege data și ora publicării.");
     if (!$("#r-text").value.trim()) return toast("Textul este gol.");
-    Storage.saveArticle({
+    Store.saveArticle({
       title: $("#r-title").value.trim() || genOpts.service,
       text: $("#r-text").value,
       hashtags: $("#r-hashtags").value.trim(),
@@ -409,14 +409,14 @@
     e.preventDefault();
     const dates = planDates();
     if (!dates.length) return toast("Alege cel puțin o zi.");
-    const settings = Storage.getSettings();
+    const settings = Store.getSettings();
     if (!settings.services.length) return toast("Adaugă servicii în Setări.");
     const engine = $("#plan-engine").value;
     const toneSel = $("#plan-tone").value;
     const length = $("#plan-length").value;
 
     // continuă rotația de unde a rămas ultima postare programată
-    const last = Storage.getArticles().filter((a) => a.service).sort((a, b) => new Date(b.publishAt || 0) - new Date(a.publishAt || 0))[0];
+    const last = Store.getArticles().filter((a) => a.service).sort((a, b) => new Date(b.publishAt || 0) - new Date(a.publishAt || 0))[0];
     let idx = last ? (settings.services.indexOf(last.service) + 1) % settings.services.length : 0;
 
     const btn = $("#plan-submit");
@@ -428,7 +428,7 @@
         const service = settings.services[idx % settings.services.length];
         const tone = toneSel === "mix" ? TONES[made % TONES.length] : toneSel;
         const out = await Generator.generate({ service, platform: "ambele", tone, length, engine }, settings);
-        Storage.saveArticle(
+        Store.saveArticle(
           { ...out, service, tone, length, imageId: null, channels: [...settings.channels], status: "scheduled", publishAt: d.toISOString() },
           `Programat automat: „${out.title}”`
         );
@@ -450,7 +450,7 @@
     const q = $("#search").value.trim().toLowerCase();
     const st = $("#filter-status").value;
     const im = $("#filter-image").value;
-    const rows = Storage.getArticles()
+    const rows = Store.getArticles()
       .filter((a) => st === "all" || a.status === st)
       .filter((a) => im === "all" || !a.imageId)
       .filter((a) => !q || [a.title, a.text, a.hashtags].join(" ").toLowerCase().includes(q))
@@ -458,7 +458,7 @@
 
     const html = await Promise.all(
       rows.map(async (a) => {
-        const url = await Storage.Images.url(a.imageId);
+        const url = await Store.Images.url(a.imageId);
         return `
       <tr>
         <td class="thumb-cell">${url ? `<img class="thumb" src="${url}" alt="" />` : `<button class="thumb thumb-empty" data-edit="${a.id}" title="Adaugă imagine">+</button>`}</td>
@@ -496,7 +496,7 @@
     const todayKey = new Date().toDateString();
 
     const byDay = {};
-    Storage.getArticles().forEach((a) => {
+    Store.getArticles().forEach((a) => {
       if (!a.publishAt) return;
       const k = new Date(a.publishAt).toDateString();
       (byDay[k] = byDay[k] || []).push(a);
@@ -554,9 +554,9 @@
       title: "",
       text: "",
       hashtags: "",
-      service: Storage.getSettings().services[0],
+      service: Store.getSettings().services[0],
       imageId: null,
-      channels: Storage.getChannels(),
+      channels: Store.getChannels(),
       status: "draft",
       publishAt: "",
     };
@@ -564,7 +564,7 @@
     $("#editor-title").textContent = article ? "Editează postarea" : "Postare nouă";
     $("#f-id").value = a.id || "";
     $("#f-title").value = a.title || "";
-    $("#f-service").value = a.service || Storage.getSettings().services[0];
+    $("#f-service").value = a.service || Store.getSettings().services[0];
     $("#f-text").value = a.text || "";
     $("#f-hashtags").value = a.hashtags || "";
     $("#f-status").value = a.status;
@@ -583,7 +583,7 @@
     $("#editor").hidden = true;
     // imagine încărcată dar nesalvată -> o ștergem
     const cur = edImage.get();
-    if (!edSaved && cur && cur !== edOriginalImage) await Storage.Images.remove(cur);
+    if (!edSaved && cur && cur !== edOriginalImage) await Store.Images.remove(cur);
   }
 
   $("#f-regen").addEventListener("click", async () => {
@@ -593,7 +593,7 @@
     try {
       const out = await Generator.generate(
         { service: $("#f-service").value, platform: "ambele", tone: "profesional", length: "mediu", engine: defaultEngine() },
-        Storage.getSettings()
+        Store.getSettings()
       );
       $("#f-title").value = out.title;
       $("#f-text").value = out.text;
@@ -613,9 +613,9 @@
     const dateVal = $("#f-date").value;
     if (status === "scheduled" && !dateVal) return toast("Alege data și ora pentru o postare programată.");
     const id = $("#f-id").value;
-    const prev = id ? Storage.getArticle(id) : {};
+    const prev = id ? Store.getArticle(id) : {};
     const imageId = edImage.get();
-    Storage.saveArticle({
+    Store.saveArticle({
       ...prev,
       id: id || undefined,
       title: $("#f-title").value.trim(),
@@ -629,8 +629,8 @@
     });
     edSaved = true;
     // imaginea veche înlocuită -> o ștergem dacă nu mai e folosită
-    if (edOriginalImage && edOriginalImage !== imageId && !Storage.getArticles().some((a) => a.imageId === edOriginalImage)) {
-      await Storage.Images.remove(edOriginalImage);
+    if (edOriginalImage && edOriginalImage !== imageId && !Store.getArticles().some((a) => a.imageId === edOriginalImage)) {
+      await Store.Images.remove(edOriginalImage);
     }
     await closeEditor();
     render();
@@ -661,34 +661,34 @@
     if (!t) return;
     e.preventDefault();
     const d = t.dataset;
-    if (d.edit) openEditor(Storage.getArticle(d.edit));
+    if (d.edit) openEditor(Store.getArticle(d.edit));
     if (d.yes) approve(d.yes);
     if (d.no) reject(d.no);
     if (d.regen) regenerate(d.regen);
-    if (d.copy) copy(fullText(Storage.getArticle(d.copy)));
+    if (d.copy) copy(fullText(Store.getArticle(d.copy)));
     if (d.del) {
-      const a = Storage.getArticle(d.del);
+      const a = Store.getArticle(d.del);
       if (a && confirm(`Ștergi postarea „${a.title}”?`)) {
-        await Storage.deleteArticle(a.id);
+        await Store.deleteArticle(a.id);
         render();
         toast("Postare ștearsă");
       }
     }
     if (d.dup) {
-      const a = Storage.getArticle(d.dup);
-      Storage.saveArticle({ ...a, id: undefined, title: a.title + " (copie)", status: "draft", publishAt: "" });
+      const a = Store.getArticle(d.dup);
+      Store.saveArticle({ ...a, id: undefined, title: a.title + " (copie)", status: "draft", publishAt: "" });
       render();
       toast("Postare duplicată");
     }
     if (d.rmch) {
-      Storage.removeChannel(d.rmch);
+      Store.removeChannel(d.rmch);
       render();
     }
   });
 
   // ---------- Setări ----------
   function renderSettings() {
-    const s = Storage.getSettings();
+    const s = Store.getSettings();
     $("#channels-list").innerHTML = s.channels.length
       ? s.channels.map((c) => `<li><span>${esc(c)}</span><button class="btn btn-sm btn-danger" data-rmch="${esc(c)}">Elimină</button></li>`).join("")
       : `<li class="empty-row">Niciun canal definit.</li>`;
@@ -705,13 +705,13 @@
 
   $("#company-form").addEventListener("submit", (e) => {
     e.preventDefault();
-    Storage.saveCompany({
+    Store.saveCompany({
       name: $("#c-name").value.trim(),
       website: $("#c-website").value.trim(),
       phone: $("#c-phone").value.trim(),
       email: $("#c-email").value.trim(),
     });
-    Storage.saveServices($("#c-services").value.split("\n").map((x) => x.trim()).filter(Boolean));
+    Store.saveServices($("#c-services").value.split("\n").map((x) => x.trim()).filter(Boolean));
     document.activeElement.blur();
     render();
     toast("Setări salvate");
@@ -719,7 +719,7 @@
 
   $("#ai-form").addEventListener("submit", (e) => {
     e.preventDefault();
-    Storage.saveAI({ apiKey: $("#ai-key").value.trim(), model: $("#ai-model").value.trim() || "claude-sonnet-5-5" });
+    Store.saveAI({ apiKey: $("#ai-key").value.trim(), model: $("#ai-model").value.trim() || "claude-sonnet-5-5" });
     document.activeElement.blur();
     $("#g-engine").value = $("#plan-engine").value = defaultEngine();
     $("#g-extra-wrap").hidden = $("#g-engine").value !== "claude";
@@ -727,10 +727,10 @@
   });
 
   $("#ai-test").addEventListener("click", async () => {
-    Storage.saveAI({ apiKey: $("#ai-key").value.trim(), model: $("#ai-model").value.trim() || "claude-sonnet-5-5" });
+    Store.saveAI({ apiKey: $("#ai-key").value.trim(), model: $("#ai-model").value.trim() || "claude-sonnet-5-5" });
     $("#ai-status").textContent = "Se testează…";
     try {
-      await Generator.generate({ service: "Mentenanță IT", platform: "facebook", tone: "profesional", length: "scurt", engine: "claude" }, Storage.getSettings());
+      await Generator.generate({ service: "Mentenanță IT", platform: "facebook", tone: "profesional", length: "scurt", engine: "claude" }, Store.getSettings());
       $("#ai-status").textContent = "✓ Conexiune reușită";
     } catch (err) {
       $("#ai-status").textContent = "✕ " + err.message;
@@ -740,14 +740,14 @@
   $("#channel-form").addEventListener("submit", (e) => {
     e.preventDefault();
     const name = $("#channel-name").value.trim();
-    if (name) Storage.addChannel(name);
+    if (name) Store.addChannel(name);
     $("#channel-name").value = "";
     document.activeElement.blur();
     render();
   });
 
   $("#btn-export").addEventListener("click", async () => {
-    const blob = new Blob([await Storage.exportData()], { type: "application/json" });
+    const blob = new Blob([await Store.exportData()], { type: "application/json" });
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
     a.download = `dashboard-itc-backup-${toDateInput(new Date())}.json`;
@@ -759,7 +759,7 @@
     const file = e.target.files[0];
     if (!file) return;
     try {
-      await Storage.importData(await file.text());
+      await Store.importData(await file.text());
       render();
       toast("Backup importat");
     } catch {
@@ -770,7 +770,7 @@
 
   $("#btn-reset").addEventListener("click", async () => {
     if (confirm("Ștergi toate postările și imaginile? Setările firmei rămân. Acțiunea nu poate fi anulată.")) {
-      await Storage.reset();
+      await Store.reset();
       render();
       toast("Postări șterse");
     }
@@ -782,9 +782,9 @@
   render();
 
   // Verifică în fiecare minut dacă a venit ora unei postări programate.
-  let lastPending = Storage.getArticles().filter(isPending).length;
+  let lastPending = Store.getArticles().filter(isPending).length;
   setInterval(() => {
-    const n = Storage.getArticles().filter(isPending).length;
+    const n = Store.getArticles().filter(isPending).length;
     if (n > lastPending) toast("Ai o postare nouă de aprobat.", 5000);
     lastPending = n;
     renderOverview();
