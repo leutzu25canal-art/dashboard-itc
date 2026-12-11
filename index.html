@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Dashboard ITC — Articole</title>
+  <title>Dashboard ITC — Postări</title>
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
@@ -15,73 +15,222 @@
         <span class="brand-name">Dashboard</span>
       </div>
       <nav class="nav">
-        <button class="nav-item active" data-view="overview">Prezentare generală</button>
-        <button class="nav-item" data-view="articles">Articole</button>
+        <button class="nav-item active" data-view="overview">Prezentare generală <span class="nav-count" id="nav-pending" hidden></span></button>
+        <button class="nav-item" data-view="generator">Generator</button>
+        <button class="nav-item" data-view="articles">Postări</button>
         <button class="nav-item" data-view="calendar">Programări</button>
         <button class="nav-item" data-view="settings">Setări</button>
       </nav>
-      <button class="btn btn-primary btn-block" id="btn-new">+ Articol nou</button>
+      <button class="btn btn-primary btn-block" id="btn-new">+ Postare nouă</button>
     </aside>
 
-    <!-- Main -->
     <main class="main">
-      <!-- Overview -->
+      <!-- ================= Prezentare generală ================= -->
       <section class="view active" id="view-overview">
         <header class="view-header">
           <h1>Prezentare generală</h1>
-          <p class="muted">Situația articolelor tale, dintr-o privire.</p>
+          <p class="muted" id="today-label"></p>
         </header>
+
+        <div class="panel approval-panel" id="approval-panel">
+          <div class="panel-head row">
+            <h2>De aprobat azi</h2>
+            <span class="muted small">Postările programate pentru azi (sau rămase neaprobate) așteaptă răspunsul tău.</span>
+          </div>
+          <div id="approval-list" class="approval-list"></div>
+        </div>
+
         <div class="stats">
-          <div class="stat"><span class="stat-label">Total articole</span><span class="stat-value" id="stat-total">0</span></div>
-          <div class="stat"><span class="stat-label">Ciorne</span><span class="stat-value" id="stat-draft">0</span></div>
+          <div class="stat"><span class="stat-label">De aprobat</span><span class="stat-value" id="stat-pending">0</span></div>
           <div class="stat"><span class="stat-label">Programate</span><span class="stat-value" id="stat-scheduled">0</span></div>
           <div class="stat"><span class="stat-label">Publicate</span><span class="stat-value" id="stat-published">0</span></div>
+          <div class="stat"><span class="stat-label">Ciorne</span><span class="stat-value" id="stat-draft">0</span></div>
         </div>
-        <div class="panel">
-          <div class="panel-head"><h2>Următoarele publicări</h2></div>
-          <ul class="list" id="upcoming-list"></ul>
-        </div>
-        <div class="panel">
-          <div class="panel-head"><h2>Activitate recentă</h2></div>
-          <ul class="list" id="activity-list"></ul>
+        <div class="grid-2 gap">
+          <div class="panel">
+            <div class="panel-head"><h2>Următoarele postări</h2></div>
+            <ul class="list" id="upcoming-list"></ul>
+          </div>
+          <div class="panel">
+            <div class="panel-head"><h2>Activitate recentă</h2></div>
+            <ul class="list" id="activity-list"></ul>
+          </div>
         </div>
       </section>
 
-      <!-- Articles -->
-      <section class="view" id="view-articles">
-        <header class="view-header row">
-          <div>
-            <h1>Articole</h1>
-            <p class="muted">Creează, editează și programează articole.</p>
+      <!-- ================= Generator ================= -->
+      <section class="view" id="view-generator">
+        <header class="view-header">
+          <h1>Generator de postări</h1>
+          <p class="muted">Textul se scrie automat. Imaginea o încarci tu.</p>
+        </header>
+
+        <div class="gen-layout">
+          <div class="panel">
+            <div class="panel-head"><h2>1. Generează textul</h2></div>
+            <form class="form" id="gen-form">
+              <label>Serviciu
+                <select id="g-service"></select>
+              </label>
+              <div class="grid-3">
+                <label>Platformă
+                  <select id="g-platform">
+                    <option value="ambele">Facebook + Instagram</option>
+                    <option value="facebook">Facebook</option>
+                    <option value="instagram">Instagram</option>
+                  </select>
+                </label>
+                <label>Ton
+                  <select id="g-tone">
+                    <option value="profesional">Profesional</option>
+                    <option value="prietenos">Prietenos</option>
+                    <option value="educativ">Educativ (sfat)</option>
+                  </select>
+                </label>
+                <label>Lungime
+                  <select id="g-length">
+                    <option value="scurt">Scurt</option>
+                    <option value="mediu" selected>Mediu</option>
+                    <option value="lung">Lung</option>
+                  </select>
+                </label>
+              </div>
+              <label>Motor
+                <select id="g-engine">
+                  <option value="local">Șabloane IT&amp;C TECH (gratuit, instant)</option>
+                  <option value="claude">Claude AI (necesită cheie API)</option>
+                </select>
+              </label>
+              <label id="g-extra-wrap" hidden>Indicații pentru AI (opțional)
+                <input type="text" id="g-extra" placeholder="ex: menționează lucrul de acasă, sezonul de iarnă…" />
+              </label>
+              <button class="btn btn-primary" type="submit" id="g-submit">Generează text</button>
+            </form>
+
+            <div class="form" id="gen-result" hidden>
+              <label>Titlu intern<input type="text" id="r-title" /></label>
+              <label>Text postare<textarea id="r-text" rows="10"></textarea></label>
+              <label>Hashtag-uri<input type="text" id="r-hashtags" /></label>
+
+              <div class="section-title">2. Încarcă imaginea</div>
+              <div class="dropzone" id="r-drop">
+                <input type="file" id="r-file" accept="image/*" hidden />
+                <img id="r-img" alt="" hidden />
+                <div class="dropzone-hint" id="r-drop-hint">
+                  <strong>Trage imaginea aici</strong> sau <span class="link">alege un fișier</span>
+                  <div class="muted small">JPG sau PNG, ideal pătrată (1080×1080) pentru Instagram</div>
+                </div>
+              </div>
+              <button type="button" class="btn btn-sm" id="r-img-remove" hidden>Elimină imaginea</button>
+
+              <div class="section-title">3. Salvează sau programează</div>
+              <div class="grid-2">
+                <label>Data și ora publicării<input type="datetime-local" id="r-date" /></label>
+                <fieldset>
+                  <legend>Canale</legend>
+                  <div class="chips" id="r-channels"></div>
+                </fieldset>
+              </div>
+              <div class="actions-row">
+                <button type="button" class="btn" id="r-regen">↻ Regenerează</button>
+                <button type="button" class="btn" id="r-copy">Copiază textul</button>
+                <span class="spacer"></span>
+                <button type="button" class="btn" id="r-draft">Salvează ca ciornă</button>
+                <button type="button" class="btn btn-primary" id="r-schedule">Programează</button>
+              </div>
+            </div>
           </div>
+
+          <div class="preview-col">
+            <div class="muted small preview-label">Previzualizare</div>
+            <div class="post-preview" id="gen-preview"></div>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-head"><h2>Planificare automată</h2></div>
+          <form class="form" id="plan-form">
+            <p class="muted small">Generează dintr-o dată postările pentru următoarele săptămâni, pe serviciile din Setări, prin rotație. În fiecare zi programată primești postarea la aprobare (Da/Nu). Imaginea o adaugi oricând înainte.</p>
+            <fieldset>
+              <legend>Zilele săptămânii</legend>
+              <div class="chips" id="plan-days"></div>
+            </fieldset>
+            <div class="grid-3">
+              <label>Ora<input type="time" id="plan-time" value="10:00" /></label>
+              <label>Câte săptămâni<input type="number" id="plan-weeks" min="1" max="12" value="4" /></label>
+              <label>Începând cu<input type="date" id="plan-start" /></label>
+            </div>
+            <div class="grid-3">
+              <label>Ton
+                <select id="plan-tone">
+                  <option value="mix">Variat</option>
+                  <option value="profesional">Profesional</option>
+                  <option value="prietenos">Prietenos</option>
+                  <option value="educativ">Educativ</option>
+                </select>
+              </label>
+              <label>Lungime
+                <select id="plan-length">
+                  <option value="mediu">Mediu</option>
+                  <option value="scurt">Scurt</option>
+                  <option value="lung">Lung</option>
+                </select>
+              </label>
+              <label>Motor
+                <select id="plan-engine">
+                  <option value="local">Șabloane (gratuit)</option>
+                  <option value="claude">Claude AI</option>
+                </select>
+              </label>
+            </div>
+            <div class="actions-row">
+              <span class="muted small" id="plan-summary"></span>
+              <span class="spacer"></span>
+              <button class="btn btn-primary" type="submit" id="plan-submit">Generează și programează</button>
+            </div>
+          </form>
+        </div>
+      </section>
+
+      <!-- ================= Postări ================= -->
+      <section class="view" id="view-articles">
+        <header class="view-header">
+          <h1>Postări</h1>
+          <p class="muted">Toate postările: ciorne, programate, publicate și respinse.</p>
         </header>
         <div class="toolbar">
-          <input type="search" id="search" placeholder="Caută după titlu sau etichetă…" />
+          <input type="search" id="search" placeholder="Caută în titlu, text sau hashtag-uri…" />
           <select id="filter-status">
             <option value="all">Toate statusurile</option>
             <option value="draft">Ciornă</option>
             <option value="scheduled">Programat</option>
             <option value="published">Publicat</option>
+            <option value="rejected">Respins</option>
+          </select>
+          <select id="filter-image">
+            <option value="all">Cu și fără imagine</option>
+            <option value="missing">Fără imagine</option>
           </select>
         </div>
         <div class="table-wrap">
           <table class="table">
             <thead>
               <tr>
+                <th></th>
                 <th>Titlu</th>
                 <th>Status</th>
                 <th>Canale</th>
-                <th>Data publicării</th>
+                <th>Data</th>
                 <th class="right">Acțiuni</th>
               </tr>
             </thead>
             <tbody id="articles-body"></tbody>
           </table>
-          <p class="empty" id="articles-empty" hidden>Niciun articol găsit.</p>
+          <p class="empty" id="articles-empty" hidden>Nicio postare găsită.</p>
         </div>
       </section>
 
-      <!-- Calendar -->
+      <!-- ================= Calendar ================= -->
       <section class="view" id="view-calendar">
         <header class="view-header row">
           <div>
@@ -97,73 +246,145 @@
         <div class="calendar" id="calendar"></div>
       </section>
 
-      <!-- Settings -->
+      <!-- ================= Setări ================= -->
       <section class="view" id="view-settings">
         <header class="view-header">
           <h1>Setări</h1>
-          <p class="muted">Canalele pe care se publică articolele. Conectarea reală (API) vine în pasul următor.</p>
+          <p class="muted">Datele firmei apar în textele generate.</p>
         </header>
+
+        <div class="panel">
+          <div class="panel-head"><h2>Date firmă</h2></div>
+          <form class="form" id="company-form">
+            <div class="grid-2">
+              <label>Nume firmă<input type="text" id="c-name" /></label>
+              <label>Site<input type="text" id="c-website" /></label>
+              <label>Telefon<input type="text" id="c-phone" /></label>
+              <label>Email<input type="text" id="c-email" /></label>
+            </div>
+            <label>Servicii (câte unul pe rând; acestea sunt temele postărilor)
+              <textarea id="c-services" rows="9"></textarea>
+            </label>
+            <div><button class="btn btn-primary" type="submit">Salvează</button></div>
+          </form>
+        </div>
+
+        <div class="panel">
+          <div class="panel-head"><h2>Generare AI (opțional)</h2></div>
+          <form class="form" id="ai-form">
+            <p class="muted small">Fără cheie, generatorul folosește șabloanele IT&amp;C TECH. Cu o cheie Claude API (de pe console.anthropic.com), textele sunt scrise de AI și sunt mai variate. Cheia se păstrează doar în acest browser și nu e inclusă în export.</p>
+            <div class="grid-2">
+              <label>Cheie API Claude<input type="password" id="ai-key" placeholder="sk-ant-…" autocomplete="off" /></label>
+              <label>Model<input type="text" id="ai-model" /></label>
+            </div>
+            <div class="actions-row">
+              <button class="btn btn-primary" type="submit">Salvează</button>
+              <button class="btn" type="button" id="ai-test">Testează conexiunea</button>
+              <span class="muted small" id="ai-status"></span>
+            </div>
+          </form>
+        </div>
+
         <div class="panel">
           <div class="panel-head"><h2>Canale de publicare</h2></div>
           <ul class="list" id="channels-list"></ul>
           <form class="inline-form" id="channel-form">
-            <input type="text" id="channel-name" placeholder="Nume canal nou (ex: Instagram)" required />
+            <input type="text" id="channel-name" placeholder="Nume canal nou (ex: LinkedIn)" required />
             <button class="btn btn-primary" type="submit">Adaugă</button>
           </form>
         </div>
+
         <div class="panel">
           <div class="panel-head"><h2>Date</h2></div>
           <div class="actions">
-            <button class="btn" id="btn-export">Exportă JSON</button>
-            <label class="btn">Importă JSON<input type="file" id="import-file" accept="application/json" hidden /></label>
-            <button class="btn btn-danger" id="btn-reset">Șterge toate datele</button>
+            <button class="btn" id="btn-export">Exportă backup (JSON)</button>
+            <label class="btn">Importă backup<input type="file" id="import-file" accept="application/json" hidden /></label>
+            <button class="btn btn-danger" id="btn-reset">Șterge toate postările</button>
           </div>
         </div>
       </section>
     </main>
   </div>
 
-  <!-- Editor modal -->
+  <!-- ================= Editor ================= -->
   <div class="modal" id="editor" hidden>
+    <div class="modal-card wide">
+      <div class="modal-head">
+        <h2 id="editor-title">Postare nouă</h2>
+        <button class="icon-btn" data-close="editor" aria-label="Închide">×</button>
+      </div>
+      <div class="editor-body">
+        <form id="article-form" class="form">
+          <input type="hidden" id="f-id" />
+          <label>Titlu intern<input type="text" id="f-title" required /></label>
+          <div class="grid-2">
+            <label>Serviciu<select id="f-service"></select></label>
+            <div class="label-like">
+              <span>&nbsp;</span>
+              <button type="button" class="btn" id="f-regen">↻ Generează text pentru serviciu</button>
+            </div>
+          </div>
+          <label>Text postare<textarea id="f-text" rows="9"></textarea></label>
+          <label>Hashtag-uri<input type="text" id="f-hashtags" /></label>
+          <div class="section-title">Imagine</div>
+          <div class="dropzone small-zone" id="f-drop">
+            <input type="file" id="f-file" accept="image/*" hidden />
+            <img id="f-img" alt="" hidden />
+            <div class="dropzone-hint" id="f-drop-hint"><strong>Trage imaginea aici</strong> sau <span class="link">alege un fișier</span></div>
+          </div>
+          <button type="button" class="btn btn-sm" id="f-img-remove" hidden>Elimină imaginea</button>
+          <fieldset>
+            <legend>Canale</legend>
+            <div class="chips" id="f-channels"></div>
+          </fieldset>
+          <div class="grid-2">
+            <label>Status
+              <select id="f-status">
+                <option value="draft">Ciornă</option>
+                <option value="scheduled">Programat</option>
+                <option value="published">Publicat</option>
+                <option value="rejected">Respins</option>
+              </select>
+            </label>
+            <label>Data și ora<input type="datetime-local" id="f-date" /></label>
+          </div>
+          <div class="modal-foot">
+            <button type="button" class="btn" data-close="editor">Anulează</button>
+            <button type="submit" class="btn btn-primary">Salvează</button>
+          </div>
+        </form>
+        <div class="preview-col">
+          <div class="muted small preview-label">Previzualizare</div>
+          <div class="post-preview" id="f-preview"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= Gata de postat ================= -->
+  <div class="modal" id="ready" hidden>
     <div class="modal-card">
       <div class="modal-head">
-        <h2 id="editor-title">Articol nou</h2>
-        <button class="icon-btn" id="editor-close" aria-label="Închide">×</button>
+        <h2>Aprobat. Gata de postat</h2>
+        <button class="icon-btn" data-close="ready" aria-label="Închide">×</button>
       </div>
-      <form id="article-form">
-        <input type="hidden" id="f-id" />
-        <label>Titlu<input type="text" id="f-title" required /></label>
-        <label>Rezumat<textarea id="f-excerpt" rows="2"></textarea></label>
-        <label>Conținut<textarea id="f-content" rows="10" placeholder="Scrie articolul aici…"></textarea></label>
-        <div class="grid-2">
-          <label>URL imagine principală<input type="url" id="f-image" placeholder="https://…" /></label>
-          <label>Etichete (separate prin virgulă)<input type="text" id="f-tags" /></label>
+      <div class="ready-body">
+        <p class="muted small">Până conectăm Facebook și Instagram, postarea se face manual: copiază textul, descarcă imaginea și publică-le.</p>
+        <div class="post-preview" id="ready-preview"></div>
+        <div class="actions-row">
+          <button class="btn btn-primary" id="ready-copy">Copiază textul</button>
+          <button class="btn" id="ready-download">Descarcă imaginea</button>
+          <span class="spacer"></span>
+          <a class="btn" href="https://business.facebook.com/latest/composer" target="_blank" rel="noopener">Deschide Meta Business Suite ↗</a>
         </div>
-        <fieldset>
-          <legend>Canale</legend>
-          <div class="chips" id="f-channels"></div>
-        </fieldset>
-        <div class="grid-2">
-          <label>Status
-            <select id="f-status">
-              <option value="draft">Ciornă</option>
-              <option value="scheduled">Programat</option>
-              <option value="published">Publicat</option>
-            </select>
-          </label>
-          <label>Data și ora publicării<input type="datetime-local" id="f-date" /></label>
-        </div>
-        <div class="modal-foot">
-          <button type="button" class="btn" id="editor-cancel">Anulează</button>
-          <button type="submit" class="btn btn-primary">Salvează</button>
-        </div>
-      </form>
+      </div>
     </div>
   </div>
 
   <div class="toast" id="toast" hidden></div>
 
   <script src="storage.js"></script>
+  <script src="generator.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

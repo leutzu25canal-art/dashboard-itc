@@ -1,40 +1,43 @@
 # Dashboard ITC
 
-Dashboard web pentru gestionarea și programarea articolelor, ca să nu mai fie postate manual pe fiecare canal.
+Dashboard pentru postările IT&C TECH pe Facebook și Instagram: textul se generează automat, imaginea o încarci tu, iar în ziua programată aprobi cu **Da / Nu**.
 
-## Ce face (versiunea 0.1 — doar interfața)
+**Live:** https://leutzu25canal-art.github.io/dashboard-itc/
 
-- **Prezentare generală** — totaluri pe status, următoarele publicări, activitate recentă
-- **Articole** — creare, editare, duplicare, ștergere, căutare și filtrare după status
-- **Programări** — calendar lunar cu articolele programate/publicate
-- **Setări** — canale de publicare (Website, Facebook, LinkedIn…), export/import JSON
+## Ce face (v0.2)
 
-Datele se salvează momentan în browser (`localStorage`). Publicarea reală pe canale va fi făcută de backend, în etapa următoare.
+- **Generator:** scrie automat textul postării pentru un serviciu IT&C TECH (mentenanță, audit gratuit, Microsoft 365, e-Factura, securitate etc.). Poți alege tonul, lungimea și platforma.
+  - *Șabloane IT&C TECH:* gratuit, instant, fără internet
+  - *Claude AI:* texte mai variate; necesită o cheie API în Setări
+- **Încărcare imagine:** tragi imaginea sau o alegi. Se micșorează automat și se salvează în browser.
+- **Planificare automată:** alegi zilele, ora și numărul de săptămâni, iar postările se generează și se programează prin rotație pe servicii.
+- **Aprobare Da/Nu:** în ziua programată, postarea apare în *De aprobat azi*.
+  - **Da:** devine publicată și primești textul de copiat și imaginea de descărcat
+  - **Nu:** postarea e respinsă
+  - **Alt text:** se generează alt text
+- **Previzualizare** în stil Facebook/Instagram, **calendar**, **backup** (export/import cu imagini).
+
+Datele se păstrează în browser (localStorage + IndexedDB). Exportă periodic un backup din Setări.
 
 ## Structură
 
 ```
-index.html    # interfața
-style.css     # stiluri
-storage.js    # stratul de date (aici se va conecta API-ul)
-app.js        # logica interfeței
+index.html     # interfața
+style.css      # stiluri
+storage.js     # date: postări, setări, imagini (aici se va conecta backend-ul)
+generator.js   # generatorul de texte (șabloane + Claude API)
+app.js         # logica interfeței
 ```
 
 ## Rulare locală
 
-Nu necesită instalare. Deschide `index.html` în browser sau pornește un server simplu:
-
 ```bash
-python3 -m http.server 8000
-# apoi deschide http://localhost:8000
+python3 -m http.server 8000   # apoi http://localhost:8000
 ```
-
-## Hosting
-
-Fiind un site static, poate fi publicat direct pe **GitHub Pages** (Settings → Pages → Branch: `main` / root), Netlify, Vercel sau orice hosting obișnuit.
 
 ## Pașii următori
 
-1. Backend + bază de date (articolele salvate pe server, nu în browser)
-2. Autentificare (login pentru dashboard)
-3. Integrări cu canalele (API WordPress / Facebook / LinkedIn) și publicare automată la ora programată
+1. Backend (de exemplu Cloudflare Workers) cu programare automată și bază de date
+2. Login pentru dashboard
+3. Publicare automată pe Facebook și Instagram prin Meta Graph API, după ce apeși Da
+4. Notificare de aprobare pe telefon (Telegram sau email)
