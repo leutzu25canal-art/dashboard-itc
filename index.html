@@ -4,9 +4,24 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Dashboard ITC — Postări</title>
-  <link rel="stylesheet" href="style.css?v=0.2.1" />
+  <meta name="theme-color" content="#1d4ed8" />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="icon" href="icon-192.png" />
+  <link rel="apple-touch-icon" href="icon-192.png" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <link rel="stylesheet" href="style.css?v=0.3.0" />
 </head>
 <body>
+  <div class="lock" id="lock" hidden>
+    <form class="lock-card" id="lock-form">
+      <span class="brand-mark big">ITC</span>
+      <h2>Dashboard ITC</h2>
+      <p class="muted small">Introdu codul PIN</p>
+      <input type="password" id="lock-pin" inputmode="numeric" autocomplete="off" />
+      <button class="btn btn-primary btn-block" type="submit">Intră</button>
+      <p class="lock-err small" id="lock-err"></p>
+    </form>
+  </div>
   <div class="layout">
     <!-- Sidebar -->
     <aside class="sidebar">
@@ -101,6 +116,7 @@
                   <option value="claude">Claude AI (necesită cheie API)</option>
                 </select>
               </label>
+              <label class="check"><input type="checkbox" id="g-seasonal" checked /> Include o temă de sezon, când se potrivește</label>
               <label id="g-extra-wrap" hidden>Indicații pentru AI (opțional)
                 <input type="text" id="g-extra" placeholder="ex: menționează lucrul de acasă, sezonul de iarnă…" />
               </label>
@@ -111,6 +127,7 @@
               <label>Titlu intern<input type="text" id="r-title" /></label>
               <label>Text postare<textarea id="r-text" rows="10"></textarea></label>
               <label>Hashtag-uri<input type="text" id="r-hashtags" /></label>
+              <div class="counter" id="r-count"></div>
 
               <div class="section-title">2. Încarcă imaginea</div>
               <div class="dropzone" id="r-drop">
@@ -121,7 +138,12 @@
                   <div class="muted small">JPG sau PNG, ideal pătrată (1080×1080) pentru Instagram</div>
                 </div>
               </div>
-              <button type="button" class="btn btn-sm" id="r-img-remove" hidden>Elimină imaginea</button>
+              <div class="img-tools">
+                <button type="button" class="btn btn-sm" data-brand="gen">🎨 Creează imagine de brand</button>
+                <button type="button" class="btn btn-sm" data-crop="gen" data-ratio="1">Decupează 1:1</button>
+                <button type="button" class="btn btn-sm" data-crop="gen" data-ratio="0.8">Decupează 4:5</button>
+                <button type="button" class="btn btn-sm" id="r-img-remove" hidden>Elimină imaginea</button>
+              </div>
 
               <div class="section-title">3. Salvează sau programează</div>
               <div class="grid-2">
@@ -150,7 +172,7 @@
         <div class="panel">
           <div class="panel-head"><h2>Planificare automată</h2></div>
           <form class="form" id="plan-form">
-            <p class="muted small">Generează dintr-o dată postările pentru următoarele săptămâni, pe serviciile din Setări, prin rotație. În fiecare zi programată primești postarea la aprobare (Da/Nu). Imaginea o adaugi oricând înainte.</p>
+            <p class="muted small">Generează dintr-o dată postările pentru următoarele săptămâni, pe serviciile din Setări, prin rotație. În fiecare zi programată primești postarea la aprobare (Da/Nu). Dacă nu adaugi o imagine, la aprobare se creează automat imaginea de brand.</p>
             <fieldset>
               <legend>Zilele săptămânii</legend>
               <div class="chips" id="plan-days"></div>
@@ -183,6 +205,7 @@
                 </select>
               </label>
             </div>
+            <label class="check"><input type="checkbox" id="plan-seasonal" checked /> Include teme de sezon</label>
             <div class="actions-row">
               <span class="muted small" id="plan-summary"></span>
               <span class="spacer"></span>
@@ -250,8 +273,37 @@
       <section class="view" id="view-settings">
         <header class="view-header">
           <h1>Setări</h1>
-          <p class="muted">Datele firmei apar în textele generate.</p>
+          <p class="muted">Conectarea la Facebook și Instagram, datele firmei, imaginea de brand și siguranța.</p>
         </header>
+
+        <div class="panel" id="meta-panel">
+          <div class="panel-head row"><h2>Facebook și Instagram</h2><span class="badge" id="meta-badge">Neconectat</span></div>
+          <div class="form">
+            <p class="muted small">Când apeși „Da”, postarea se publică direct pe pagina de Facebook și pe Instagram. Este gratuit. Ai nevoie de o aplicație Meta (o creezi o singură dată, pașii sunt mai jos) și să fii logat pe Facebook în acest browser.</p>
+            <div class="grid-2">
+              <label>App ID Meta<input type="text" id="m-appid" inputmode="numeric" placeholder="ex: 123456789012345" /></label>
+              <div class="label-like"><span>&nbsp;</span><button class="btn btn-primary" type="button" id="m-connect">Conectează Facebook</button></div>
+            </div>
+            <label id="m-page-wrap" hidden>Pagina pe care se publică<select id="m-page"></select></label>
+            <div class="meta-info" id="m-info"></div>
+            <div class="actions-row">
+              <button class="btn btn-sm" type="button" id="m-refresh" hidden>Reîncarcă paginile</button>
+              <button class="btn btn-sm btn-danger" type="button" id="m-disconnect" hidden>Deconectează</button>
+            </div>
+            <details class="guide">
+              <summary>Cum creez aplicația Meta? (o singură dată, aprox. 10 minute)</summary>
+              <ol>
+                <li>Verifică întâi că <strong>Instagram-ul IT&amp;C TECH e cont Business sau Creator</strong> și că e <strong>legat de pagina de Facebook</strong> (din aplicația Instagram: Setări → Cont → Conectează la Facebook, sau din pagina de Facebook → Setări → Cont conectat Instagram).</li>
+                <li>Intră pe <a href="https://developers.facebook.com/apps" target="_blank" rel="noopener">developers.facebook.com/apps</a> cu contul de Facebook care administrează pagina și apasă <strong>Create app</strong>.</li>
+                <li>Alege cazurile de utilizare <strong>„Manage everything on your Page”</strong> și <strong>„Manage messaging &amp; content on Instagram”</strong> (dacă îți cere un tip, alege <strong>Business</strong>). Nume aplicație: „Dashboard ITC”.</li>
+                <li>În aplicație: <strong>App settings → Basic</strong> → la <strong>App domains</strong> scrie <code id="m-domain"></code> și salvează.</li>
+                <li>Adaugă <strong>Facebook Login for Business</strong> (sau Facebook Login) → <strong>Settings</strong> → activează <strong>Login with the JavaScript SDK</strong> și la <strong>Allowed Domains for the JavaScript SDK</strong> scrie <code id="m-origin"></code>.</li>
+                <li>Copiază <strong>App ID</strong> (sus, în aplicație) aici, apoi apasă <strong>Conectează Facebook</strong> și bifează pagina IT&amp;C TECH și contul de Instagram.</li>
+              </ol>
+              <p class="muted small">Aplicația poate rămâne în modul de dezvoltare: tu, ca administrator, ai acces la toate permisiunile pentru paginile tale, fără verificare de la Meta.</p>
+            </details>
+          </div>
+        </div>
 
         <div class="panel">
           <div class="panel-head"><h2>Date firmă</h2></div>
@@ -281,6 +333,68 @@
               <button class="btn btn-primary" type="submit">Salvează</button>
               <button class="btn" type="button" id="ai-test">Testează conexiunea</button>
               <span class="muted small" id="ai-status"></span>
+            </div>
+          </form>
+        </div>
+
+        <div class="panel">
+          <div class="panel-head"><h2>Imagine de brand</h2></div>
+          <form class="form" id="brand-form">
+            <p class="muted small">Se folosește când o postare nu are poză: la aprobare se creează automat o imagine cu titlul, logo-ul și datele de contact.</p>
+            <div class="grid-3">
+              <label>Culoare principală<input type="color" id="br-primary" /></label>
+              <label>Culoare accent<input type="color" id="br-accent" /></label>
+              <label>Stil implicit
+                <select id="br-style">
+                  <option value="albastru">Colorat</option>
+                  <option value="deschis">Deschis</option>
+                </select>
+              </label>
+            </div>
+            <div class="grid-2">
+              <label>Format implicit
+                <select id="br-format">
+                  <option value="1:1">Pătrat 1:1</option>
+                  <option value="4:5">Portret 4:5</option>
+                </select>
+              </label>
+              <div class="label-like"><span>Logo (PNG, ideal cu fundal transparent)</span>
+                <div class="logo-row">
+                  <img id="br-logo-img" alt="" hidden />
+                  <label class="btn btn-sm">Încarcă logo<input type="file" id="br-logo" accept="image/*" hidden /></label>
+                  <button class="btn btn-sm" type="button" id="br-logo-remove" hidden>Elimină</button>
+                </div>
+              </div>
+            </div>
+            <div class="actions-row">
+              <button class="btn btn-primary" type="submit">Salvează</button>
+              <button class="btn" type="button" id="br-test">Vezi un exemplu</button>
+            </div>
+          </form>
+        </div>
+
+        <div class="panel">
+          <div class="panel-head"><h2>Telefon și notificări</h2></div>
+          <div class="form">
+            <p class="muted small"><strong>Instalează pe telefon:</strong> deschide linkul dashboard-ului în Chrome (Android) → meniul ⋮ → „Adaugă pe ecranul de pornire”. Pe iPhone: Safari → Partajează → „Adaugă pe ecranul principal”.</p>
+            <div class="actions-row">
+              <button class="btn" type="button" id="n-enable">Activează notificările</button>
+              <button class="btn" type="button" id="n-install" hidden>Instalează aplicația</button>
+              <span class="muted small" id="n-status"></span>
+            </div>
+            <p class="muted small">Notificarea cu Da/Nu apare la ora postării dacă dashboard-ul e deschis (sau rulează în fundal ca aplicație). Pentru notificări cu aplicația închisă va fi nevoie de server (pasul următor).</p>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-head"><h2>Cod PIN</h2></div>
+          <form class="form" id="pin-form">
+            <p class="muted small">Cere un cod la deschiderea dashboard-ului pe acest dispozitiv. E o protecție simplă; datele rămân oricum doar în browserul tău.</p>
+            <div class="grid-2">
+              <label>PIN nou (min. 4 cifre)<input type="password" id="pin-new" inputmode="numeric" autocomplete="new-password" /></label>
+              <div class="label-like"><span id="pin-state" class="muted small"></span>
+                <div class="actions-row"><button class="btn btn-primary" type="submit">Setează PIN</button><button class="btn btn-danger" type="button" id="pin-remove">Elimină PIN</button></div>
+              </div>
             </div>
           </form>
         </div>
@@ -326,13 +440,19 @@
           </div>
           <label>Text postare<textarea id="f-text" rows="9"></textarea></label>
           <label>Hashtag-uri<input type="text" id="f-hashtags" /></label>
+          <div class="counter" id="f-count"></div>
           <div class="section-title">Imagine</div>
           <div class="dropzone small-zone" id="f-drop">
             <input type="file" id="f-file" accept="image/*" hidden />
             <img id="f-img" alt="" hidden />
             <div class="dropzone-hint" id="f-drop-hint"><strong>Trage imaginea aici</strong> sau <span class="link">alege un fișier</span></div>
           </div>
-          <button type="button" class="btn btn-sm" id="f-img-remove" hidden>Elimină imaginea</button>
+          <div class="img-tools">
+            <button type="button" class="btn btn-sm" data-brand="ed">🎨 Creează imagine de brand</button>
+            <button type="button" class="btn btn-sm" data-crop="ed" data-ratio="1">Decupează 1:1</button>
+            <button type="button" class="btn btn-sm" data-crop="ed" data-ratio="0.8">Decupează 4:5</button>
+            <button type="button" class="btn btn-sm" id="f-img-remove" hidden>Elimină imaginea</button>
+          </div>
           <fieldset>
             <legend>Canale</legend>
             <div class="chips" id="f-channels"></div>
@@ -361,30 +481,70 @@
     </div>
   </div>
 
-  <!-- ================= Gata de postat ================= -->
+  <!-- ================= Publicare ================= -->
   <div class="modal" id="ready" hidden>
     <div class="modal-card">
       <div class="modal-head">
-        <h2>Aprobat. Gata de postat</h2>
+        <h2 id="ready-title">Publicare</h2>
         <button class="icon-btn" data-close="ready" aria-label="Închide">×</button>
       </div>
       <div class="ready-body">
-        <p class="muted small">Până conectăm Facebook și Instagram, postarea se face manual: copiază textul, descarcă imaginea și publică-le.</p>
+        <div class="publish-status" id="ready-status"></div>
         <div class="post-preview" id="ready-preview"></div>
         <div class="actions-row">
-          <button class="btn btn-primary" id="ready-copy">Copiază textul</button>
+          <button class="btn" id="ready-copy">Copiază textul</button>
           <button class="btn" id="ready-download">Descarcă imaginea</button>
           <span class="spacer"></span>
-          <a class="btn" href="https://business.facebook.com/latest/composer" target="_blank" rel="noopener">Deschide Meta Business Suite ↗</a>
+          <a class="btn" href="https://business.facebook.com/latest/composer" target="_blank" rel="noopener">Meta Business Suite ↗</a>
         </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= Imagine de brand ================= -->
+  <div class="modal" id="brandm" hidden>
+    <div class="modal-card wide">
+      <div class="modal-head">
+        <h2>Imagine de brand</h2>
+        <button class="icon-btn" data-close="brandm" aria-label="Închide">×</button>
+      </div>
+      <div class="brand-body">
+        <div class="form">
+          <label>Titlul de pe imagine<textarea id="b-headline" rows="3"></textarea></label>
+          <label>Eticheta (serviciul)<input type="text" id="b-service" /></label>
+          <div class="grid-2">
+            <label>Stil
+              <select id="b-style">
+                <option value="albastru">Colorat</option>
+                <option value="deschis">Deschis</option>
+                <option value="foto">Poza mea + titlu</option>
+              </select>
+            </label>
+            <label>Format
+              <select id="b-format">
+                <option value="1:1">Pătrat 1:1 (1080×1080)</option>
+                <option value="4:5">Portret 4:5 (1080×1350)</option>
+              </select>
+            </label>
+          </div>
+          <p class="muted small" id="b-hint"></p>
+          <div class="actions-row">
+            <span class="spacer"></span>
+            <button class="btn" data-close="brandm">Anulează</button>
+            <button class="btn btn-primary" id="b-use">Folosește imaginea</button>
+          </div>
+        </div>
+        <div class="brand-preview" id="b-preview"></div>
       </div>
     </div>
   </div>
 
   <div class="toast" id="toast" hidden></div>
 
-  <script src="storage.js?v=0.2.1"></script>
-  <script src="generator.js?v=0.2.1"></script>
-  <script src="app.js?v=0.2.1"></script>
+  <script src="storage.js?v=0.3.0"></script>
+  <script src="generator.js?v=0.3.0"></script>
+  <script src="brand.js?v=0.3.0"></script>
+  <script src="meta.js?v=0.3.0"></script>
+  <script src="app.js?v=0.3.0"></script>
 </body>
 </html>

@@ -33,6 +33,10 @@ const Store = (() => {
     services: [...DEFAULT_SERVICES],
     channels: ["Facebook", "Instagram"],
     ai: { apiKey: "", model: "claude-sonnet-5-5" },
+    brand: { primary: "#1d4ed8", accent: "#06b6d4", style: "albastru", format: "1:1", logoId: null },
+    meta: { appId: "", pageId: "", pageName: "", igId: "", igUsername: "" },
+    pinHash: "",
+    usedHooks: [],
     articles: [],
     activity: [],
   });
@@ -150,6 +154,11 @@ const Store = (() => {
       delete urlCache[id];
       await idb("readwrite", (s) => s.delete(id));
     },
+    async saveBlob(blob) {
+      const id = "img_" + uid();
+      await idb("readwrite", (s) => s.put(blob, id));
+      return id;
+    },
     async putBlob(id, blob) {
       await idb("readwrite", (s) => s.put(blob, id));
     },
@@ -166,7 +175,33 @@ const Store = (() => {
     uid,
     Images,
     // Setări
-    getSettings: () => ({ company: { ...state.company }, services: [...state.services], ai: { ...state.ai }, channels: [...state.channels] }),
+    getSettings: () => ({
+      company: { ...state.company },
+      services: [...state.services],
+      ai: { ...state.ai },
+      channels: [...state.channels],
+      brand: { ...defaults().brand, ...state.brand },
+      meta: { ...defaults().meta, ...state.meta },
+    }),
+    saveBrand(b) {
+      state.brand = { ...state.brand, ...b };
+      save();
+    },
+    saveMeta(m) {
+      state.meta = { ...state.meta, ...m };
+      save();
+    },
+    getPinHash: () => state.pinHash || "",
+    setPinHash(h) {
+      state.pinHash = h;
+      save();
+    },
+    getUsedHooks: () => [...(state.usedHooks || [])],
+    addUsedHook(h) {
+      if (!h) return;
+      state.usedHooks = [h, ...(state.usedHooks || []).filter((x) => x !== h)].slice(0, 60);
+      save();
+    },
     saveCompany(c) {
       state.company = { ...state.company, ...c };
       save();
@@ -229,7 +264,11 @@ const Store = (() => {
           if (b) images[a.imageId] = await blobToDataURL(b);
         }
       }
-      return JSON.stringify({ ...state, ai: { ...state.ai, apiKey: "" }, images }, null, 2);
+      if (state.brand && state.brand.logoId && !images[state.brand.logoId]) {
+        const b = await Images.blob(state.brand.logoId);
+        if (b) images[state.brand.logoId] = await blobToDataURL(b);
+      }
+      return JSON.stringify({ ...state, ai: { ...state.ai, apiKey: "" }, pinHash: "", images }, null, 2);
     },
     async importData(json) {
       const data = JSON.parse(json);
@@ -241,14 +280,16 @@ const Store = (() => {
       }
       delete data.images;
       const keepKey = state.ai.apiKey;
+      const keepPin = state.pinHash;
       state = { ...defaults(), ...data };
       if (!state.ai.apiKey) state.ai.apiKey = keepKey;
+      state.pinHash = keepPin;
       log("Date importate");
       save();
     },
     async reset() {
       for (const a of state.articles) if (a.imageId) await Images.remove(a.imageId);
-      const keep = { company: state.company, services: state.services, ai: state.ai };
+      const keep = { company: state.company, services: state.services, ai: state.ai, brand: state.brand, meta: state.meta, pinHash: state.pinHash, channels: state.channels };
       state = { ...defaults(), ...keep };
       save();
     },

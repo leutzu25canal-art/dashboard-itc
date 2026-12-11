@@ -1,43 +1,56 @@
 # Dashboard ITC
 
-Dashboard pentru postările IT&C TECH pe Facebook și Instagram: textul se generează automat, imaginea o încarci tu, iar în ziua programată aprobi cu **Da / Nu**.
+Postări automate pentru IT&C TECH pe Facebook și Instagram. Textul se generează singur, imaginea o încarci tu (sau se creează automat o imagine de brand), iar în ziua programată apeși **Da / Nu**. La „Da”, postarea se publică direct pe pagina de Facebook și pe Instagram.
 
 **Live:** https://leutzu25canal-art.github.io/dashboard-itc/
 
-## Ce face (v0.2)
+Totul rulează în browser: fără server și fără costuri.
 
-- **Generator:** scrie automat textul postării pentru un serviciu IT&C TECH (mentenanță, audit gratuit, Microsoft 365, e-Factura, securitate etc.). Poți alege tonul, lungimea și platforma.
-  - *Șabloane IT&C TECH:* gratuit, instant, fără internet
-  - *Claude AI:* texte mai variate; necesită o cheie API în Setări
-- **Încărcare imagine:** tragi imaginea sau o alegi. Se micșorează automat și se salvează în browser.
-- **Planificare automată:** alegi zilele, ora și numărul de săptămâni, iar postările se generează și se programează prin rotație pe servicii.
-- **Aprobare Da/Nu:** în ziua programată, postarea apare în *De aprobat azi*.
-  - **Da:** devine publicată și primești textul de copiat și imaginea de descărcat
-  - **Nu:** postarea e respinsă
-  - **Alt text:** se generează alt text
-- **Previzualizare** în stil Facebook/Instagram, **calendar**, **backup** (export/import cu imagini).
+## Funcții (v0.3)
 
-Datele se păstrează în browser (localStorage + IndexedDB). Exportă periodic un backup din Setări.
+- **Generator de text:** șabloane IT&C TECH pentru 9 servicii, cu tonuri și lungimi diferite, teme de sezon și fără repetarea frazelor recente. Opțional, texte scrise de Claude AI (necesită cheie API).
+- **Planificare automată:** alegi zilele, ora și numărul de săptămâni. Serviciile se rotesc.
+- **Imagine de brand automată:** titlu, logo, culori și date de contact, în format 1:1 sau 4:5. Poate pune titlul și peste o poză a ta.
+- **Încărcare și decupare imagini:** 1:1 și 4:5, cu verificarea limitelor Instagram (2200 de caractere, 30 de hashtag-uri).
+- **Aprobare Da / Nu / Alt text** în ziua programată.
+- **Publicare directă pe Facebook (pagină) și Instagram (cont Business)** prin Meta Graph API.
+- **Notificări cu butoane Da/Nu** și instalare ca aplicație pe telefon (PWA).
+- **Calendar:** muți o postare pe altă zi trăgând-o cu mouse-ul.
+- **Cod PIN la intrare, backup export/import** (cu imagini).
+
+## Conectare Facebook și Instagram (o singură dată)
+
+1. Instagram-ul trebuie să fie cont **Business sau Creator** și **legat de pagina de Facebook**.
+2. Pe https://developers.facebook.com/apps → **Create app**. Alegi cazurile de utilizare „Manage everything on your Page” și „Manage messaging & content on Instagram”.
+3. **App settings → Basic → App domains:** `leutzu25canal-art.github.io`
+4. **Facebook Login (for Business) → Settings:** activezi *Login with the JavaScript SDK*. La *Allowed Domains* scrii `https://leutzu25canal-art.github.io`.
+5. În dashboard: **Setări → Facebook și Instagram** → lipești **App ID** → **Conectează Facebook** → bifezi pagina și contul de Instagram.
+
+Aplicația Meta poate rămâne în modul de dezvoltare: administratorul aplicației are toate permisiunile pentru paginile proprii.
 
 ## Structură
 
 ```
-index.html     # interfața
-style.css      # stiluri
-storage.js     # date: postări, setări, imagini (aici se va conecta backend-ul)
-generator.js   # generatorul de texte (șabloane + Claude API)
-app.js         # logica interfeței
+index.html            interfața
+style.css             stiluri
+app.js                logica interfeței
+storage.js            date: postări, setări, imagini (localStorage + IndexedDB)
+generator.js          texte: șabloane + Claude API
+brand.js              imagini de brand (canvas)
+meta.js               publicare Facebook + Instagram (Graph API)
+sw.js                 offline + notificări
+manifest.webmanifest  instalare pe telefon
+icon-192.png, icon-512.png
 ```
 
-## Rulare locală
+La fiecare modificare crește `?v=` în `index.html` și `CACHE` în `sw.js`, ca toți utilizatorii să primească versiunea nouă.
 
-```bash
-python3 -m http.server 8000   # apoi http://localhost:8000
-```
+## Limitări (fără server)
 
-## Pașii următori
+- Datele stau în browserul folosit. Fă backup din Setări.
+- Notificarea Da/Nu apare doar dacă dashboard-ul e deschis sau rulează în fundal.
+- Trebuie să fii logat pe Facebook în browserul din care aprobi.
 
-1. Backend (de exemplu Cloudflare Workers) cu programare automată și bază de date
-2. Login pentru dashboard
-3. Publicare automată pe Facebook și Instagram prin Meta Graph API, după ce apeși Da
-4. Notificare de aprobare pe telefon (Telegram sau email)
+## Pașii următori (cu server gratuit, Cloudflare Workers)
+
+Sincronizare între dispozitive, notificări pe telefon cu aplicația închisă, login real.

@@ -72,6 +72,73 @@
     return Store.getSettings().ai.apiKey ? "claude" : "local";
   }
 
+  const busy = new Set(); // postări în curs de publicare
+
+  // ---------- Contor caractere (limite Instagram) ----------
+  function updateCount(textSel, tagsSel, outSel) {
+    const t = $(textSel).value, h = $(tagsSel).value;
+    const len = fullText({ text: t, hashtags: h }).length;
+    const tags = (h.match(/#[\p{L}\p{N}_]+/gu) || []).length + (t.match(/#[\p{L}\p{N}_]+/gu) || []).length;
+    const over = len > 2200 || tags > 30;
+    $(outSel).className = "counter" + (over ? " over" : "");
+    $(outSel).textContent = `${len} / 2200 caractere · ${tags} hashtag-uri (max. 30 pe Instagram)${over ? " · prea lung pentru Instagram" : ""}`;
+  }
+
+  // ---------- Imagine de brand ----------
+  async function brandCanvas({ headline, service, style, format, photoId }) {
+    const s = Store.getSettings();
+    return Brand.render({
+      headline,
+      service,
+      style: style || s.brand.style,
+      format: format || s.brand.format,
+      company: s.company,
+      brand: s.brand,
+      photoUrl: await Store.Images.url(photoId),
+      logoUrl: await Store.Images.url(s.brand.logoId),
+    });
+  }
+  async function autoBrandImage(a) {
+    const c = await brandCanvas({ headline: Brand.headlineFrom(a), service: a.service });
+    return Store.Images.saveBlob(await Brand.toBlob(c));
+  }
+
+  let brandCtx = null;
+  let brandTimer = null;
+  function openBrand(ctx) {
+    brandCtx = ctx;
+    const s = Store.getSettings();
+    $("#b-headline").value = ctx.headline || "";
+    $("#b-service").value = ctx.service || "";
+    $("#b-style").value = ctx.photoId ? "foto" : s.brand.style;
+    $("#b-format").value = s.brand.format;
+    $("#b-use").hidden = !ctx.onUse;
+    $("#brandm").hidden = false;
+    renderBrandPreview();
+  }
+  async function renderBrandPreview() {
+    if (!brandCtx) return;
+    const style = $("#b-style").value;
+    $("#b-hint").textContent = style === "foto" && !brandCtx.photoId ? "Pentru stilul „Poza mea” încarcă întâi o poză; până atunci se folosește stilul colorat." : "";
+    const c = await brandCanvas({ headline: $("#b-headline").value, service: $("#b-service").value, style, format: $("#b-format").value, photoId: brandCtx.photoId });
+    $("#b-preview").innerHTML = "";
+    $("#b-preview").appendChild(c);
+  }
+  ["#b-headline", "#b-service", "#b-style", "#b-format"].forEach((sel) =>
+    $(sel).addEventListener("input", () => {
+      clearTimeout(brandTimer);
+      brandTimer = setTimeout(renderBrandPreview, 150);
+    })
+  );
+  $("#b-use").addEventListener("click", async () => {
+    const c = $("#b-preview canvas");
+    if (!c || !brandCtx || !brandCtx.onUse) return;
+    const id = await Store.Images.saveBlob(await Brand.toBlob(c));
+    $("#brandm").hidden = true;
+    brandCtx.onUse(id);
+    toast("Imagine de brand adăugată");
+  });
+
   // ---------- Previzualizare postare ----------
   async function renderPreview(el, { text, hashtags, imageId }) {
     const s = Store.getSettings();
@@ -167,6 +234,13 @@
   }
   const checkedValues = (container) => [...container.querySelectorAll("input:checked")].map((i) => i.value);
 
+  function pubTarget(a) {
+    const s = Store.getSettings();
+    const meta = (a.channels || []).filter(isMetaChannel);
+    if (!meta.length) return "Publicare manuală";
+    return s.meta.appId && s.meta.pageId ? `Se publică automat pe ${meta.join(" și ")}` : `${meta.join(" și ")}: manual (Facebook neconectat)`;
+  }
+
   // ---------- Prezentare generală + aprobare ----------
   async function renderOverview() {
     const arts = Store.getArticles();
@@ -199,8 +273,10 @@
               <div class="ac-meta">${fmtDate(a.publishAt)} ${overdue ? '<span class="badge badge-rejected">Întârziată</span>' : ""} · ${esc((a.channels || []).join(", ") || "fără canale")}</div>
               <div class="ac-title">${esc(a.title)}</div>
               <div class="ac-text">${esc(a.text || "").slice(0, 260)}${(a.text || "").length > 260 ? "…" : ""}</div>
+              <div class="ac-meta">${pubTarget(a)}${a.imageId ? "" : " · fără imagine: se creează automat imaginea de brand"}</div>
+              ${a.lastError ? `<div class="ac-err">Ultima încercare a eșuat: ${esc(a.lastError)}</div>` : ""}
               <div class="ac-actions">
-                <button class="btn btn-yes" data-yes="${a.id}">✓ Da, publică</button>
+                <button class="btn btn-yes" data-yes="${a.id}">${busy.has(a.id) ? "Se publică…" : "✓ Da, publică"}</button>
                 <button class="btn btn-no" data-no="${a.id}">✕ Nu</button>
                 <button class="btn btn-sm" data-regen="${a.id}">↻ Alt text</button>
                 <button class="btn btn-sm" data-edit="${a.id}">Editează</button>
@@ -231,12 +307,84 @@
       : `<li class="empty-row">Nicio activitate încă.</li>`;
   }
 
+  const isMetaChannel = (c) => /^(facebook|instagram)$/i.test(c);
+
   async function approve(id) {
-    const a = Store.getArticle(id);
+    if (busy.has(id)) return;
+    let a = Store.getArticle(id);
     if (!a) return;
-    Store.saveArticle({ ...a, status: "published", publishedAt: new Date().toISOString() }, `Aprobat și publicat: „${a.title}”`);
-    render();
-    openReady(id);
+    busy.add(id);
+    const s = Store.getSettings();
+    const st = $("#ready-status");
+    const line = (cls, html) => `<div class="ps-line ${cls}">${html}</div>`;
+    readyId = id;
+    $("#ready-title").textContent = "Publicare: " + a.title.slice(0, 50);
+    $("#ready").hidden = false;
+    st.innerHTML = line("", '<span class="spinner"></span>Se pregătește postarea…');
+    try {
+      // fără imagine -> imagine de brand automată
+      if (!a.imageId) {
+        try {
+          const imageId = await autoBrandImage(a);
+          a = Store.saveArticle({ ...a, imageId }, `Imagine de brand creată: „${a.title}”`);
+        } catch (e) {
+          console.warn(e);
+        }
+      }
+      await renderPreview($("#ready-preview"), a);
+      $("#ready-download").hidden = !a.imageId;
+
+      const ch = (a.channels || []).map((c) => c.toLowerCase());
+      const toFacebook = ch.includes("facebook");
+      const toInstagram = ch.includes("instagram");
+      const connected = !!(s.meta.appId && s.meta.pageId);
+      const others = (a.channels || []).filter((c) => !isMetaChannel(c));
+
+      if (connected && (toFacebook || toInstagram)) {
+        const blob = a.imageId ? await Store.Images.blob(a.imageId) : null;
+        const igBlob = blob && toInstagram ? await Brand.fitInstagram(blob) : null;
+        const res = await Meta.publish({
+          appId: s.meta.appId,
+          pageId: s.meta.pageId,
+          toFacebook,
+          toInstagram,
+          caption: fullText(a),
+          fbBlob: blob,
+          igBlob: igBlob === blob ? blob : igBlob,
+          onStep: (msg) => (st.innerHTML = line("", `<span class="spinner"></span>${esc(msg)}`)),
+        });
+        const names = { facebook: "Facebook", instagram: "Instagram" };
+        const ok = Object.values(res).some((r) => r.ok);
+        const all = Object.values(res).every((r) => r.ok);
+        st.innerHTML =
+          Object.entries(res)
+            .map(([k, r]) =>
+              r.ok
+                ? line("ok", `✓ ${names[k]}: publicat. <a href="${esc(r.url)}" target="_blank" rel="noopener">Vezi postarea ↗</a>`)
+                : line("err", `✕ ${names[k]}: ${esc(r.error)}`)
+            )
+            .join("") +
+          (others.length ? line("", `Pentru ${esc(others.join(", "))} publică manual cu butoanele de mai jos.`) : "") +
+          (!all ? line("muted", "Ce nu s-a publicat poți posta manual cu butoanele de mai jos.") : "");
+        if (ok) {
+          Store.saveArticle({ ...Store.getArticle(id), status: "published", publishedAt: new Date().toISOString(), links: res }, `Publicat: „${a.title}”`);
+        } else {
+          Store.saveArticle({ ...Store.getArticle(id), lastError: Object.values(res).map((r) => r.error).join(" | ") }, `Publicare eșuată: „${a.title}”`);
+        }
+      } else {
+        Store.saveArticle({ ...a, status: "published", publishedAt: new Date().toISOString() }, `Aprobat: „${a.title}”`);
+        st.innerHTML = connected
+          ? line("ok", "✓ Aprobat. Postarea nu are bifat Facebook sau Instagram, așa că publică manual: copiază textul și descarcă imaginea.")
+          : line("ok", "✓ Aprobat.") +
+            line("", 'Facebook și Instagram nu sunt conectate încă (Setări → Facebook și Instagram), așa că publică manual: copiază textul și descarcă imaginea.');
+      }
+    } catch (e) {
+      st.innerHTML =
+        line("err", "✕ " + esc(e.message)) + line("muted", "Postarea nu a fost publicată și rămâne la aprobare. Poți încerca din nou sau o poți posta manual.");
+    } finally {
+      busy.delete(id);
+      render();
+    }
   }
   function reject(id) {
     const a = Store.getArticle(id);
@@ -251,10 +399,22 @@
     toast("Se generează textul…", 8000);
     try {
       const out = await Generator.generate(
-        { service: a.service || Store.getSettings().services[0], platform: "ambele", tone: a.tone || "profesional", length: a.length || "mediu", engine: defaultEngine() },
-        Store.getSettings()
+        {
+          service: a.service || Store.getSettings().services[0],
+          platform: "ambele",
+          tone: a.tone || "profesional",
+          length: a.length || "mediu",
+          engine: defaultEngine(),
+          seasonal: true,
+          date: a.publishAt,
+        },
+        Store.getSettings(),
+        Store.getUsedHooks()
       );
-      Store.saveArticle({ ...a, ...out }, `Text regenerat: „${out.title}”`);
+      Store.addUsedHook(out.hook);
+      // imaginea de brand veche avea titlul vechi -> o refacem la aprobare
+      const patch = { title: out.title, text: out.text, hashtags: out.hashtags };
+      Store.saveArticle({ ...a, ...patch }, `Text regenerat: „${out.title}”`);
       render();
       toast("Text nou generat");
     } catch (e) {
@@ -262,15 +422,8 @@
     }
   }
 
-  // ---------- Gata de postat ----------
+  // ---------- Fereastra de publicare ----------
   let readyId = null;
-  async function openReady(id) {
-    readyId = id;
-    const a = Store.getArticle(id);
-    await renderPreview($("#ready-preview"), a);
-    $("#ready-download").hidden = !a.imageId;
-    $("#ready").hidden = false;
-  }
   $("#ready-copy").addEventListener("click", () => copy(fullText(Store.getArticle(readyId))));
   $("#ready-download").addEventListener("click", async () => {
     const a = Store.getArticle(readyId);
@@ -285,6 +438,7 @@
 
   // ---------- Generator ----------
   let genOpts = null;
+  let genHook = null;
   const genImage = setupDropzone({
     zone: $("#r-drop"),
     input: $("#r-file"),
@@ -294,6 +448,7 @@
     onChange: () => updateGenPreview(),
   });
   function updateGenPreview() {
+    updateCount("#r-text", "#r-hashtags", "#r-count");
     renderPreview($("#gen-preview"), { text: $("#r-text").value, hashtags: $("#r-hashtags").value, imageId: genImage.get() });
   }
   ["#r-text", "#r-hashtags"].forEach((s) => $(s).addEventListener("input", updateGenPreview));
@@ -315,12 +470,15 @@
       length: $("#g-length").value,
       engine: $("#g-engine").value,
       extra: $("#g-extra").value.trim(),
+      seasonal: $("#g-seasonal").checked,
+      date: $("#r-date").value ? new Date($("#r-date").value).toISOString() : undefined,
     };
     const btns = [$("#g-submit"), $("#r-regen")];
     btns.forEach((b) => (b.disabled = true));
     $("#g-submit").textContent = "Se generează…";
     try {
-      const out = await Generator.generate(genOpts, Store.getSettings());
+      const out = await Generator.generate(genOpts, Store.getSettings(), Store.getUsedHooks());
+      genHook = out.hook;
       $("#r-title").value = out.title;
       $("#r-text").value = out.text;
       $("#r-hashtags").value = out.hashtags;
@@ -362,6 +520,7 @@
       status,
       publishAt: date ? new Date(date).toISOString() : "",
     });
+    Store.addUsedHook(genHook);
     // pregătește generatorul pentru următoarea postare
     $("#gen-result").hidden = true;
     $("#r-date").value = "";
@@ -414,6 +573,7 @@
     const engine = $("#plan-engine").value;
     const toneSel = $("#plan-tone").value;
     const length = $("#plan-length").value;
+    const seasonal = $("#plan-seasonal").checked;
 
     // continuă rotația de unde a rămas ultima postare programată
     const last = Store.getArticles().filter((a) => a.service).sort((a, b) => new Date(b.publishAt || 0) - new Date(a.publishAt || 0))[0];
@@ -427,7 +587,8 @@
         btn.textContent = `Se generează ${made + 1} din ${dates.length}…`;
         const service = settings.services[idx % settings.services.length];
         const tone = toneSel === "mix" ? TONES[made % TONES.length] : toneSel;
-        const out = await Generator.generate({ service, platform: "ambele", tone, length, engine }, settings);
+        const out = await Generator.generate({ service, platform: "ambele", tone, length, engine, seasonal, date: d.toISOString() }, settings, Store.getUsedHooks());
+        Store.addUsedHook(out.hook);
         Store.saveArticle(
           { ...out, service, tone, length, imageId: null, channels: [...settings.channels], status: "scheduled", publishAt: d.toISOString() },
           `Programat automat: „${out.title}”`
@@ -435,7 +596,7 @@
         idx++;
         made++;
       }
-      toast(`${made} postări programate. Adaugă imaginile din Postări.`, 4000);
+      toast(`${made} postări programate. Poți adăuga poze din Postări; altfel se creează automat imaginea de brand.`, 5000);
     } catch (err) {
       toast(`${made} create, apoi eroare: ${err.message}`, 6000);
     } finally {
@@ -469,6 +630,8 @@
         <td class="right">
           <span class="row-actions">
             ${isPending(a) ? `<button class="btn btn-sm btn-yes" data-yes="${a.id}">Da</button><button class="btn btn-sm btn-no" data-no="${a.id}">Nu</button>` : ""}
+            ${!isPending(a) && a.status !== "published" ? `<button class="btn btn-sm" data-pub="${a.id}" title="Publică acum">Publică</button>` : ""}
+            ${a.status === "published" && a.links ? Object.values(a.links).filter((l) => l.ok).map((l) => `<a class="btn btn-sm" href="${esc(l.url)}" target="_blank" rel="noopener">↗</a>`).join("") : ""}
             <button class="btn btn-sm" data-edit="${a.id}">Editează</button>
             <button class="btn btn-sm" data-copy="${a.id}">Copiază</button>
             <button class="btn btn-sm" data-dup="${a.id}">Duplică</button>
@@ -512,13 +675,45 @@
         .sort((a, b) => new Date(a.publishAt) - new Date(b.publishAt))
         .map(
           (a) =>
-            `<div class="cal-item ${a.status}" data-edit="${a.id}" title="${esc(a.title)}">${a.imageId ? "" : "○ "}${new Date(a.publishAt).toLocaleTimeString("ro-RO", { hour: "2-digit", minute: "2-digit" })} ${esc(a.service || a.title)}</div>`
+            `<div class="cal-item ${a.status}" data-edit="${a.id}" ${a.status === "scheduled" || a.status === "draft" ? `draggable="true" data-drag="${a.id}"` : ""} title="${esc(a.title)}">${a.imageId ? "" : "○ "}${new Date(a.publishAt).toLocaleTimeString("ro-RO", { hour: "2-digit", minute: "2-digit" })} ${esc(a.service || a.title)}</div>`
         )
         .join("");
-      html += `<div class="${cls}"><span class="cal-num">${d.getDate()}</span>${items}</div>`;
+      html += `<div class="${cls}" data-date="${toDateInput(d)}"><span class="cal-num">${d.getDate()}</span>${items}</div>`;
     }
     $("#calendar").innerHTML = html;
   }
+  // reprogramare prin tragere
+  const cal = $("#calendar");
+  cal.addEventListener("dragstart", (e) => {
+    const it = e.target.closest("[data-drag]");
+    if (it) e.dataTransfer.setData("text/plain", it.dataset.drag);
+  });
+  cal.addEventListener("dragover", (e) => {
+    const day = e.target.closest(".cal-day");
+    if (!day) return;
+    e.preventDefault();
+    $$(".cal-day.drop").forEach((x) => x !== day && x.classList.remove("drop"));
+    day.classList.add("drop");
+  });
+  cal.addEventListener("dragleave", (e) => {
+    const day = e.target.closest(".cal-day");
+    if (day && !day.contains(e.relatedTarget)) day.classList.remove("drop");
+  });
+  cal.addEventListener("drop", (e) => {
+    const day = e.target.closest(".cal-day");
+    if (!day) return;
+    e.preventDefault();
+    day.classList.remove("drop");
+    const a = Store.getArticle(e.dataTransfer.getData("text/plain"));
+    if (!a) return;
+    const old = new Date(a.publishAt || Date.now());
+    const [y, m, dd] = day.dataset.date.split("-").map(Number);
+    const nd = new Date(y, m - 1, dd, old.getHours(), old.getMinutes());
+    Store.saveArticle({ ...a, publishAt: nd.toISOString() }, `Reprogramat: „${a.title}” pe ${fmtDate(nd.toISOString())}`);
+    render();
+    toast("Postare mutată pe " + fmtDate(nd.toISOString(), false));
+  });
+
   $("#cal-prev").addEventListener("click", () => {
     calCursor.setMonth(calCursor.getMonth() - 1);
     renderCalendar();
@@ -545,6 +740,7 @@
     onChange: () => updateEdPreview(),
   });
   function updateEdPreview() {
+    updateCount("#f-text", "#f-hashtags", "#f-count");
     renderPreview($("#f-preview"), { text: $("#f-text").value, hashtags: $("#f-hashtags").value, imageId: edImage.get() });
   }
   ["#f-text", "#f-hashtags"].forEach((s) => $(s).addEventListener("input", updateEdPreview));
@@ -592,9 +788,11 @@
     btn.textContent = "Se generează…";
     try {
       const out = await Generator.generate(
-        { service: $("#f-service").value, platform: "ambele", tone: "profesional", length: "mediu", engine: defaultEngine() },
-        Store.getSettings()
+        { service: $("#f-service").value, platform: "ambele", tone: "profesional", length: "mediu", engine: defaultEngine(), seasonal: true, date: $("#f-date").value ? new Date($("#f-date").value).toISOString() : undefined },
+        Store.getSettings(),
+        Store.getUsedHooks()
       );
+      Store.addUsedHook(out.hook);
       $("#f-title").value = out.title;
       $("#f-text").value = out.text;
       $("#f-hashtags").value = out.hashtags;
@@ -644,25 +842,68 @@
     const c = e.target.closest("[data-close]");
     if (c) c.dataset.close === "editor" ? closeEditor() : ($("#" + c.dataset.close).hidden = true);
   });
-  ["editor", "ready"].forEach((id) =>
+  ["editor", "ready", "brandm"].forEach((id) =>
     $("#" + id).addEventListener("mousedown", (e) => {
       if (e.target.id === id) id === "editor" ? closeEditor() : ($("#" + id).hidden = true);
     })
   );
   document.addEventListener("keydown", (e) => {
     if (e.key !== "Escape") return;
+    if (!$("#brandm").hidden) return ($("#brandm").hidden = true);
     closeEditor();
     $("#ready").hidden = true;
   });
 
+  // contexte pentru uneltele de imagine (generator / editor)
+  const imgCtx = {
+    gen: {
+      zone: () => genImage,
+      text: "#r-text",
+      title: "#r-title",
+      service: "#g-service",
+      async set(id) {
+        const old = genImage.get();
+        await genImage.show(id);
+        if (old && old !== id) Store.Images.remove(old);
+        updateGenPreview();
+      },
+    },
+    ed: {
+      zone: () => edImage,
+      text: "#f-text",
+      title: "#f-title",
+      service: "#f-service",
+      async set(id) {
+        const old = edImage.get();
+        await edImage.show(id);
+        if (old && old !== id && old !== edOriginalImage) Store.Images.remove(old);
+        updateEdPreview();
+      },
+    },
+  };
+
   // ---------- Acțiuni delegate ----------
   document.addEventListener("click", async (e) => {
-    const t = e.target.closest("[data-edit],[data-del],[data-dup],[data-rmch],[data-yes],[data-no],[data-regen],[data-copy]");
+    const t = e.target.closest("[data-edit],[data-del],[data-dup],[data-rmch],[data-yes],[data-no],[data-regen],[data-copy],[data-pub],[data-brand],[data-crop]");
     if (!t) return;
     e.preventDefault();
     const d = t.dataset;
     if (d.edit) openEditor(Store.getArticle(d.edit));
     if (d.yes) approve(d.yes);
+    if (d.pub && confirm("Publici această postare acum?")) approve(d.pub);
+    if (d.brand) {
+      const ctx = imgCtx[d.brand];
+      openBrand({ headline: Brand.headlineFrom({ text: $(ctx.text).value, title: $(ctx.title).value }), service: $(ctx.service).value, photoId: ctx.zone().get(), onUse: (id) => ctx.set(id) });
+    }
+    if (d.crop) {
+      const ctx = imgCtx[d.crop];
+      const cur = ctx.zone().get();
+      if (!cur) return toast("Încarcă întâi o imagine.");
+      const blob = await Store.Images.blob(cur);
+      const id = await Store.Images.saveBlob(await Brand.cropBlob(blob, Number(d.ratio)));
+      ctx.set(id);
+      toast("Imagine decupată");
+    }
     if (d.no) reject(d.no);
     if (d.regen) regenerate(d.regen);
     if (d.copy) copy(fullText(Store.getArticle(d.copy)));
@@ -701,6 +942,224 @@
     $("#c-services").value = s.services.join("\n");
     $("#ai-key").value = s.ai.apiKey;
     $("#ai-model").value = s.ai.model;
+    $("#br-primary").value = s.brand.primary;
+    $("#br-accent").value = s.brand.accent;
+    $("#br-style").value = s.brand.style;
+    $("#br-format").value = s.brand.format;
+    if (!$("#m-appid").matches(":focus")) $("#m-appid").value = s.meta.appId;
+  }
+
+  // ---------- Facebook și Instagram ----------
+  let metaPages = [];
+  function renderMeta() {
+    const m = Store.getSettings().meta;
+    $("#m-domain").textContent = location.hostname;
+    $("#m-origin").textContent = location.origin;
+    const on = !!(m.appId && m.pageId);
+    $("#meta-badge").textContent = on ? "Conectat" : "Neconectat";
+    $("#meta-badge").className = "badge " + (on ? "badge-published" : "badge-draft");
+    $("#m-connect").textContent = on ? "Reconectează" : "Conectează Facebook";
+    $("#m-disconnect").hidden = !on;
+    $("#m-refresh").hidden = !m.appId;
+    $("#m-info").innerHTML = on
+      ? `<div>📘 Pagina: <strong>${esc(m.pageName)}</strong></div><div>${m.igId ? `📸 Instagram: <strong>@${esc(m.igUsername)}</strong>` : '<span class="warn-text">⚠ Pagina nu are un cont Instagram Business legat. Pe Instagram nu se va putea publica.</span>'}</div>`
+      : "";
+  }
+  function fillPages(list) {
+    metaPages = list;
+    const m = Store.getSettings().meta;
+    $("#m-page").innerHTML = list.map((p) => `<option value="${esc(p.id)}">${esc(p.name)}${p.instagram_business_account ? " (+ Instagram @" + esc(p.instagram_business_account.username || "") + ")" : ""}</option>`).join("");
+    $("#m-page-wrap").hidden = list.length < 2;
+    const sel = list.find((p) => p.id === m.pageId) || list[0];
+    if (sel) {
+      $("#m-page").value = sel.id;
+      choosePage(sel.id);
+    }
+  }
+  function choosePage(id) {
+    const p = metaPages.find((x) => x.id === id);
+    if (!p) return;
+    const ig = p.instagram_business_account || {};
+    Store.saveMeta({ pageId: p.id, pageName: p.name, igId: ig.id || "", igUsername: ig.username || "" });
+    renderMeta();
+    pubTargetsRefresh();
+  }
+  const pubTargetsRefresh = () => renderOverview();
+
+  $("#m-appid").addEventListener("change", () => {
+    const appId = $("#m-appid").value.trim();
+    if (appId !== Store.getSettings().meta.appId) Store.saveMeta({ appId, pageId: "", pageName: "", igId: "", igUsername: "" });
+    renderMeta();
+  });
+  $("#m-connect").addEventListener("click", async () => {
+    const appId = $("#m-appid").value.trim();
+    if (!/^\d{6,20}$/.test(appId)) return toast("Introdu App ID-ul aplicației Meta (doar cifre).", 4000);
+    if (appId !== Store.getSettings().meta.appId) Store.saveMeta({ appId, pageId: "" });
+    const btn = $("#m-connect");
+    btn.disabled = true;
+    try {
+      await Meta.login(appId);
+      const list = await Meta.pages(appId);
+      if (!list.length) throw new Error("Nu am găsit nicio pagină. La conectare bifează pagina IT&C TECH.");
+      fillPages(list);
+      toast("Facebook conectat");
+    } catch (e) {
+      toast(e.message, 6000);
+    } finally {
+      btn.disabled = false;
+      renderMeta();
+    }
+  });
+  $("#m-refresh").addEventListener("click", async () => {
+    try {
+      fillPages(await Meta.pages(Store.getSettings().meta.appId));
+      toast("Pagini actualizate");
+    } catch (e) {
+      toast(e.message, 6000);
+    }
+  });
+  $("#m-page").addEventListener("change", () => choosePage($("#m-page").value));
+  $("#m-disconnect").addEventListener("click", () => {
+    Meta.logout();
+    Store.saveMeta({ pageId: "", pageName: "", igId: "", igUsername: "" });
+    $("#m-page-wrap").hidden = true;
+    renderMeta();
+    render();
+    toast("Deconectat de la Facebook");
+  });
+
+  // ---------- Setări imagine de brand ----------
+  async function renderLogo() {
+    const url = await Store.Images.url(Store.getSettings().brand.logoId);
+    $("#br-logo-img").src = url || "";
+    $("#br-logo-img").hidden = !url;
+    $("#br-logo-remove").hidden = !url;
+  }
+  $("#brand-form").addEventListener("submit", (e) => {
+    e.preventDefault();
+    Store.saveBrand({ primary: $("#br-primary").value, accent: $("#br-accent").value, style: $("#br-style").value, format: $("#br-format").value });
+    toast("Setări imagine salvate");
+  });
+  $("#br-logo").addEventListener("change", async (e) => {
+    const f = e.target.files[0];
+    e.target.value = "";
+    if (!f || !f.type.startsWith("image/")) return;
+    if (f.size > 3 * 1024 * 1024) return toast("Logo-ul e prea mare (max. 3 MB).");
+    const old = Store.getSettings().brand.logoId;
+    const id = await Store.Images.saveBlob(f);
+    Store.saveBrand({ logoId: id });
+    if (old) Store.Images.remove(old);
+    renderLogo();
+    toast("Logo salvat");
+  });
+  $("#br-logo-remove").addEventListener("click", async () => {
+    const old = Store.getSettings().brand.logoId;
+    Store.saveBrand({ logoId: null });
+    if (old) await Store.Images.remove(old);
+    renderLogo();
+  });
+  $("#br-test").addEventListener("click", () => {
+    Store.saveBrand({ primary: $("#br-primary").value, accent: $("#br-accent").value, style: $("#br-style").value, format: $("#br-format").value });
+    const svc = Store.getSettings().services[0] || "Mentenanță IT";
+    openBrand({ headline: "Cele mai multe probleme IT pot fi prevenite înainte să apară.", service: svc });
+  });
+
+  // ---------- Cod PIN ----------
+  async function sha(text) {
+    const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode("itc:" + text));
+    return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
+  }
+  function renderPin() {
+    const on = !!Store.getPinHash();
+    $("#pin-state").textContent = on ? "PIN activ pe acest dispozitiv." : "Fără PIN.";
+    $("#pin-remove").hidden = !on;
+  }
+  $("#pin-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const pin = $("#pin-new").value.trim();
+    if (!/^\d{4,12}$/.test(pin)) return toast("PIN-ul trebuie să aibă 4–12 cifre.");
+    const h = await sha(pin);
+    Store.setPinHash(h);
+    sessionStorage.setItem("itc-unlocked", h);
+    $("#pin-new").value = "";
+    renderPin();
+    toast("PIN setat");
+  });
+  $("#pin-remove").addEventListener("click", () => {
+    Store.setPinHash("");
+    renderPin();
+    toast("PIN eliminat");
+  });
+
+  // ---------- Notificări și aplicație ----------
+  let swReg = null;
+  let installEvt = null;
+  function renderNotif() {
+    const supported = "Notification" in window;
+    const perm = supported ? Notification.permission : "unsupported";
+    $("#n-status").textContent = { granted: "✓ Notificări active", denied: "Notificările sunt blocate din setările browserului.", default: "", unsupported: "Browserul nu suportă notificări." }[perm];
+    $("#n-enable").hidden = perm === "granted" || perm === "unsupported";
+  }
+  $("#n-enable").addEventListener("click", async () => {
+    await Notification.requestPermission();
+    renderNotif();
+    checkDue(true);
+  });
+  window.addEventListener("beforeinstallprompt", (e) => {
+    e.preventDefault();
+    installEvt = e;
+    $("#n-install").hidden = false;
+  });
+  $("#n-install").addEventListener("click", async () => {
+    if (!installEvt) return;
+    installEvt.prompt();
+    await installEvt.userChoice;
+    installEvt = null;
+    $("#n-install").hidden = true;
+  });
+
+  const NOTIFIED_KEY = "itc-notified";
+  function notifyPending(list) {
+    if (!("Notification" in window) || Notification.permission !== "granted") return;
+    let done = [];
+    try {
+      done = JSON.parse(localStorage.getItem(NOTIFIED_KEY) || "[]");
+    } catch {}
+    list
+      .filter((a) => !done.includes(a.id))
+      .forEach((a) => {
+        const opts = {
+          body: (a.text || "").replace(/\s+/g, " ").slice(0, 140),
+          icon: "icon-192.png",
+          badge: "icon-192.png",
+          tag: a.id,
+          requireInteraction: true,
+          data: { id: a.id },
+          actions: [
+            { action: "yes", title: "✓ Da, publică" },
+            { action: "no", title: "✕ Nu" },
+          ],
+        };
+        const title = "De aprobat: " + a.title.slice(0, 60);
+        if (swReg && swReg.showNotification) swReg.showNotification(title, opts);
+        else {
+          delete opts.actions;
+          const n = new Notification(title, opts);
+          n.onclick = () => {
+            window.focus();
+            showView("overview");
+          };
+        }
+        done.push(a.id);
+      });
+    localStorage.setItem(NOTIFIED_KEY, JSON.stringify(done.slice(-200)));
+  }
+
+  function handleAction(action, id) {
+    if (!id || !Store.getArticle(id)) return showView("overview");
+    if (action === "yes") approve(id);
+    else if (action === "no") reject(id);
+    else showView("overview");
   }
 
   $("#company-form").addEventListener("submit", (e) => {
@@ -777,16 +1236,65 @@
   });
 
   // ---------- Start ----------
-  $("#g-engine").value = $("#plan-engine").value = defaultEngine();
-  $("#g-extra-wrap").hidden = $("#g-engine").value !== "claude";
-  render();
-
-  // Verifică în fiecare minut dacă a venit ora unei postări programate.
-  let lastPending = Store.getArticles().filter(isPending).length;
-  setInterval(() => {
-    const n = Store.getArticles().filter(isPending).length;
-    if (n > lastPending) toast("Ai o postare nouă de aprobat.", 5000);
-    lastPending = n;
+  function checkDue(silent) {
+    const pending = Store.getArticles().filter(isPending);
+    if (!silent && pending.length > lastPending) toast("Ai o postare nouă de aprobat.", 5000);
+    lastPending = pending.length;
+    notifyPending(pending);
     renderOverview();
-  }, 60000);
+  }
+  let lastPending = 0;
+
+  function start() {
+    $("#g-engine").value = $("#plan-engine").value = defaultEngine();
+    $("#g-extra-wrap").hidden = $("#g-engine").value !== "claude";
+    render();
+    renderMeta();
+    renderLogo();
+    renderPin();
+    renderNotif();
+    lastPending = Store.getArticles().filter(isPending).length;
+    checkDue(true);
+    setInterval(() => checkDue(false), 60000);
+    document.addEventListener("visibilitychange", () => !document.hidden && checkDue(false));
+
+    // acțiune venită dintr-o notificare (aplicația era închisă)
+    const q = new URLSearchParams(location.search);
+    if (q.get("do")) {
+      history.replaceState(null, "", location.pathname);
+      handleAction(q.get("do"), q.get("id"));
+    }
+    // încălzește conexiunea Facebook, ca „Da” să meargă repede
+    const m = Store.getSettings().meta;
+    if (m.appId) Meta.status(m.appId).catch(() => {});
+  }
+
+  if ("serviceWorker" in navigator) {
+    navigator.serviceWorker
+      .register("sw.js")
+      .then((r) => (swReg = r))
+      .catch(() => {});
+    navigator.serviceWorker.addEventListener("message", (e) => {
+      if (e.data && e.data.type === "notif-action") handleAction(e.data.action, e.data.id);
+    });
+    navigator.serviceWorker.ready.then((r) => (swReg = r)).catch(() => {});
+  }
+
+  // blocare cu PIN
+  const pinHash = Store.getPinHash();
+  if (pinHash && sessionStorage.getItem("itc-unlocked") !== pinHash) {
+    $("#lock").hidden = false;
+    $("#lock-pin").focus();
+    $("#lock-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      if ((await sha($("#lock-pin").value.trim())) === pinHash) {
+        sessionStorage.setItem("itc-unlocked", pinHash);
+        $("#lock").hidden = true;
+        start();
+      } else {
+        $("#lock-err").textContent = "PIN greșit.";
+        $("#lock-pin").value = "";
+      }
+    });
+  } else start();
 })();
