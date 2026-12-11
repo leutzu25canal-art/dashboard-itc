@@ -1,5 +1,5 @@
 /* Service worker: funcționare offline + notificări cu Da/Nu */
-const CACHE = "itc-v0.3.0";
+const CACHE = "itc-v0.4.0";
 
 self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", (e) =>

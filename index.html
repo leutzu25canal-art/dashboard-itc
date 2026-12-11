@@ -3,19 +3,21 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Dashboard ITC — Postări</title>
-  <meta name="theme-color" content="#1d4ed8" />
+  <title>IT&amp;C TECH · Postări</title>
+  <meta name="theme-color" content="#16234a" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
   <link rel="manifest" href="manifest.webmanifest" />
-  <link rel="icon" href="icon-192.png" />
+  <link rel="icon" href="logo-mark.png" />
   <link rel="apple-touch-icon" href="icon-192.png" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
-  <link rel="stylesheet" href="style.css?v=0.3.0" />
+  <link rel="stylesheet" href="style.css?v=0.4.0" />
 </head>
 <body>
   <div class="lock" id="lock" hidden>
     <form class="lock-card" id="lock-form">
-      <span class="brand-mark big">ITC</span>
-      <h2>Dashboard ITC</h2>
+      <img src="logo-itc.png" alt="IT&amp;C TECH" />
       <p class="muted small">Introdu codul PIN</p>
       <input type="password" id="lock-pin" inputmode="numeric" autocomplete="off" />
       <button class="btn btn-primary btn-block" type="submit">Intră</button>
@@ -26,40 +28,43 @@
     <!-- Sidebar -->
     <aside class="sidebar">
       <div class="brand">
-        <span class="brand-mark">ITC</span>
-        <span class="brand-name">Dashboard</span>
+        <img class="brand-logo" src="logo-itc.png" alt="IT&amp;C TECH" />
+        <span class="brand-sub">Postări Facebook și Instagram</span>
       </div>
-      <nav class="nav">
-        <button class="nav-item active" data-view="overview">Prezentare generală <span class="nav-count" id="nav-pending" hidden></span></button>
-        <button class="nav-item" data-view="generator">Generator</button>
-        <button class="nav-item" data-view="articles">Postări</button>
-        <button class="nav-item" data-view="calendar">Programări</button>
-        <button class="nav-item" data-view="settings">Setări</button>
+      <nav class="nav" aria-label="Meniu">
+        <button class="nav-item active" data-view="overview"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11.5 12 4l9 7.5"/><path d="M5 10v10h14V10"/><path d="M10 20v-5h4v5"/></svg><span class="lbl">Astăzi</span><span class="nav-count" id="nav-pending" hidden></span></button>
+        <button class="nav-item" data-view="generator"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1"/><circle cx="12" cy="12" r="3"/></svg><span class="lbl">Generator</span></button>
+        <button class="nav-item" data-view="articles"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/></svg><span class="lbl">Postări</span></button>
+        <button class="nav-item" data-view="calendar"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg><span class="lbl">Calendar</span></button>
+        <button class="nav-item" data-view="settings"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg><span class="lbl">Setări</span></button>
       </nav>
-      <button class="btn btn-primary btn-block" id="btn-new">+ Postare nouă</button>
+      <div class="side-foot">
+        <button class="btn btn-primary btn-block" id="btn-new">+ Postare nouă</button>
+        <span class="side-site"><a href="https://www.itc-tech.ro" target="_blank" rel="noopener">itc-tech.ro</a></span>
+      </div>
     </aside>
 
     <main class="main">
       <!-- ================= Prezentare generală ================= -->
       <section class="view active" id="view-overview">
         <header class="view-header">
-          <h1>Prezentare generală</h1>
+          <h1 id="greeting">Bună ziua</h1>
           <p class="muted" id="today-label"></p>
         </header>
 
-        <div class="panel approval-panel" id="approval-panel">
-          <div class="panel-head row">
-            <h2>De aprobat azi</h2>
-            <span class="muted small">Postările programate pentru azi (sau rămase neaprobate) așteaptă răspunsul tău.</span>
+        <section class="decision" id="approval-panel" aria-labelledby="decision-title">
+          <div class="decision-head">
+            <h2 id="decision-title">De aprobat azi</h2>
+            <p>Apasă Da și postarea se publică imediat. Nu o respinge.</p>
           </div>
           <div id="approval-list" class="approval-list"></div>
-        </div>
+        </section>
 
         <div class="stats">
-          <div class="stat"><span class="stat-label">De aprobat</span><span class="stat-value" id="stat-pending">0</span></div>
-          <div class="stat"><span class="stat-label">Programate</span><span class="stat-value" id="stat-scheduled">0</span></div>
-          <div class="stat"><span class="stat-label">Publicate</span><span class="stat-value" id="stat-published">0</span></div>
-          <div class="stat"><span class="stat-label">Ciorne</span><span class="stat-value" id="stat-draft">0</span></div>
+          <div class="stat"><span class="stat-icon amber"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></span><div><span class="stat-value" id="stat-pending">0</span><span class="stat-label">de aprobat</span></div></div>
+          <div class="stat"><span class="stat-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg></span><div><span class="stat-value" id="stat-scheduled">0</span><span class="stat-label">programate</span></div></div>
+          <div class="stat"><span class="stat-icon green"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5 10 17l9-10"/></svg></span><div><span class="stat-value" id="stat-published">0</span><span class="stat-label">publicate</span></div></div>
+          <div class="stat"><span class="stat-icon grey"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg></span><div><span class="stat-value" id="stat-draft">0</span><span class="stat-label">ciorne</span></div></div>
         </div>
         <div class="grid-2 gap">
           <div class="panel">
@@ -77,7 +82,7 @@
       <section class="view" id="view-generator">
         <header class="view-header">
           <h1>Generator de postări</h1>
-          <p class="muted">Textul se scrie automat. Imaginea o încarci tu.</p>
+          <p class="muted">Textul se scrie automat. Imaginea o încarci tu sau se creează singură.</p>
         </header>
 
         <div class="gen-layout">
@@ -139,7 +144,7 @@
                 </div>
               </div>
               <div class="img-tools">
-                <button type="button" class="btn btn-sm" data-brand="gen">🎨 Creează imagine de brand</button>
+                <button type="button" class="btn btn-sm" data-brand="gen">Creează imagine de brand</button>
                 <button type="button" class="btn btn-sm" data-crop="gen" data-ratio="1">Decupează 1:1</button>
                 <button type="button" class="btn btn-sm" data-crop="gen" data-ratio="0.8">Decupează 4:5</button>
                 <button type="button" class="btn btn-sm" id="r-img-remove" hidden>Elimină imaginea</button>
@@ -257,7 +262,7 @@
       <section class="view" id="view-calendar">
         <header class="view-header row">
           <div>
-            <h1>Programări</h1>
+            <h1>Calendar</h1>
             <p class="muted" id="cal-title"></p>
           </div>
           <div class="cal-nav">
@@ -448,7 +453,7 @@
             <div class="dropzone-hint" id="f-drop-hint"><strong>Trage imaginea aici</strong> sau <span class="link">alege un fișier</span></div>
           </div>
           <div class="img-tools">
-            <button type="button" class="btn btn-sm" data-brand="ed">🎨 Creează imagine de brand</button>
+            <button type="button" class="btn btn-sm" data-brand="ed">Creează imagine de brand</button>
             <button type="button" class="btn btn-sm" data-crop="ed" data-ratio="1">Decupează 1:1</button>
             <button type="button" class="btn btn-sm" data-crop="ed" data-ratio="0.8">Decupează 4:5</button>
             <button type="button" class="btn btn-sm" id="f-img-remove" hidden>Elimină imaginea</button>
@@ -541,10 +546,10 @@
 
   <div class="toast" id="toast" hidden></div>
 
-  <script src="storage.js?v=0.3.0"></script>
-  <script src="generator.js?v=0.3.0"></script>
-  <script src="brand.js?v=0.3.0"></script>
-  <script src="meta.js?v=0.3.0"></script>
-  <script src="app.js?v=0.3.0"></script>
+  <script src="storage.js?v=0.4.0"></script>
+  <script src="generator.js?v=0.4.0"></script>
+  <script src="brand.js?v=0.4.0"></script>
+  <script src="meta.js?v=0.4.0"></script>
+  <script src="app.js?v=0.4.0"></script>
 </body>
 </html>

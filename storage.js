@@ -33,7 +33,7 @@ const Store = (() => {
     services: [...DEFAULT_SERVICES],
     channels: ["Facebook", "Instagram"],
     ai: { apiKey: "", model: "claude-sonnet-5-5" },
-    brand: { primary: "#1d4ed8", accent: "#06b6d4", style: "albastru", format: "1:1", logoId: null },
+    brand: { primary: "#1b2f6b", accent: "#2f6bff", style: "albastru", format: "1:1", logoId: null },
     meta: { appId: "", pageId: "", pageName: "", igId: "", igUsername: "" },
     pinHash: "",
     usedHooks: [],
@@ -48,7 +48,12 @@ const Store = (() => {
   function load() {
     try {
       const raw = localStorage.getItem(KEY);
-      if (raw) return { ...defaults(), ...JSON.parse(raw) };
+      if (raw) {
+        const st = { ...defaults(), ...JSON.parse(raw) };
+        // culorile vechi implicite -> culorile IT&C TECH
+        if (st.brand && st.brand.primary === "#1d4ed8" && st.brand.accent === "#06b6d4") st.brand = { ...st.brand, primary: "#1b2f6b", accent: "#2f6bff" };
+        return st;
+      }
       const old = localStorage.getItem(OLD_KEY);
       if (old) {
         const o = JSON.parse(old);

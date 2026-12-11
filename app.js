@@ -95,7 +95,7 @@
       company: s.company,
       brand: s.brand,
       photoUrl: await Store.Images.url(photoId),
-      logoUrl: await Store.Images.url(s.brand.logoId),
+      logoUrl: (await Store.Images.url(s.brand.logoId)) || "logo-itc.png",
     });
   }
   async function autoBrandImage(a) {
@@ -147,7 +147,7 @@
     const tags = esc(hashtags || "");
     el.innerHTML = `
       <div class="pp-head">
-        <span class="pp-avatar">ITC</span>
+        <span class="pp-avatar"><img src="logo-mark.png" alt="" /></span>
         <div><div class="pp-name">${esc(s.company.name)}</div><div class="pp-meta">Acum · 🌐</div></div>
       </div>
       <div class="pp-text">${body || '<span class="muted">Textul postării apare aici.</span>'}${tags ? `<div class="pp-tags">${tags}</div>` : ""}</div>
@@ -247,7 +247,10 @@
     const pending = arts.filter(isPending).sort((a, b) => new Date(a.publishAt) - new Date(b.publishAt));
     const count = (s) => arts.filter((a) => a.status === s).length;
 
-    $("#today-label").textContent = "Azi este " + new Date().toLocaleDateString("ro-RO", { weekday: "long", day: "numeric", month: "long", year: "numeric" }) + ".";
+    const hr = new Date().getHours();
+    $("#greeting").textContent = hr < 11 ? "Bună dimineața" : hr < 18 ? "Bună ziua" : "Bună seara";
+    const today = new Date().toLocaleDateString("ro-RO", { weekday: "long", day: "numeric", month: "long" });
+    $("#today-label").textContent = today.charAt(0).toUpperCase() + today.slice(1) + (pending.length ? ` · ${pending.length === 1 ? "o postare așteaptă" : pending.length + " postări așteaptă"} răspunsul tău` : "");
     $("#stat-pending").textContent = pending.length;
     $("#stat-scheduled").textContent = arts.filter((a) => a.status === "scheduled" && !isPending(a)).length;
     $("#stat-published").textContent = count("published");
@@ -260,7 +263,8 @@
 
     const list = $("#approval-list");
     if (!pending.length) {
-      list.innerHTML = `<div class="empty-row pad">Nimic de aprobat azi. 👍</div>`;
+      const next = arts.filter((a) => a.status === "scheduled").sort((a, b) => new Date(a.publishAt) - new Date(b.publishAt))[0];
+      list.innerHTML = `<div class="decision-empty"><span class="dot"></span><span><strong>Totul e la zi.</strong> ${next ? "Următoarea postare: " + esc(next.service || next.title) + ", " + fmtDate(next.publishAt) + "." : "Nu ai postări programate. Folosește Generatorul ca să planifici câteva săptămâni."}</span></div>`;
     } else {
       const cards = await Promise.all(
         pending.map(async (a) => {
